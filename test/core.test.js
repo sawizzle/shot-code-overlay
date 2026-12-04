@@ -401,4 +401,14 @@ assert.strictEqual(tsv.split("\n")[1], "A\t1\t2\t3\ts x\tt\to");
   C.setFormat({ prefix: "SHOW", ep: false, tag: true });
 }
 
+// ---- a breakdown file with text in the code column that is not one of this project's codes
+{
+  const bd = C.parseBreakdown("TC In,TC Out,Scene,Shot Code\n01:00:10:00,01:00:12:00,021,OTHER_021_0010\n01:00:13:00,01:00:14:00,021,TBD\n01:00:15:00,01:00:16:00,021,SHOW_021_0050\nx,y,,", 24, 3600);
+  assert.deepStrictEqual(bd.rows.map((r) => r.code), ["", "", "SHOW_021_0050"]);
+  assert.strictEqual(bd.warnings.length, 2);
+  assert.ok(/OTHER_021_0010/.test(bd.warnings[0]) && /line 2/.test(bd.warnings[0]));
+  assert.strictEqual(bd.errors.length, 1);
+  assert.deepStrictEqual(C.parseBreakdown("", 24, 0).warnings, []);
+}
+
 console.log("core tests passed");

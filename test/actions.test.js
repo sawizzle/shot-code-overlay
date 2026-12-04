@@ -117,4 +117,30 @@ assert.strictEqual(inv[0].after.name, M()[1].name);
   assert.strictEqual(A.locatorName("SHOW_108_X_10", ""), "SHOW_108_X_10");
 }
 
+// ---- a text tool with no field chosen does nothing; a shot id or a name is never replaced with nothing
+{
+  const ms = [
+    { name: "SHOW_104_A_0010", comments: "Paint out boom  #vfx", color: 2, start: 10, duration: 4 },
+    { name: "SHOW_104_A_0010  Paint out boom #vfx", comments: "Paint out boom  #vfx", color: 5, start: 11, duration: 0 },
+    { name: "SHOW_104_A_0020", comments: "", color: 2, start: 20, duration: 4 },
+  ];
+  for (const action of ["add", "case", "replace", "substitute"]) {
+    const r = A.plan(ms, { action, prefix: "X", to: "upper", value: "", find: "a" });
+    assert.ok(r.errors.includes("choose a field"), action + " with no field asks for one");
+    assert.strictEqual(r.changes.length, 0);
+  }
+  assert.ok(A.plan(ms, { action: "replace", field: "shot", value: "" }).errors.includes("type the new value"));
+  assert.ok(A.plan(ms, { action: "replace", field: "name", value: "  " }).errors.includes("type the new value"));
+  assert.strictEqual(A.plan(ms, { action: "replace", field: "comment", value: "" }).errors.length, 0, "notes may be emptied");
+  // multi-find: a spanner and its locator are one shot, and the locator keeps its "CODE  notes" name
+  const r = A.plan(ms, { action: "multifind", list: "SHOW_104_A_0010\nSHOW_104_A_0020\nSHOW_104_A_0099", addTag: "turnover" });
+  assert.deepStrictEqual(r.dupes, [], "spanner + locator is not a duplicate");
+  assert.deepStrictEqual(r.notFound, ["SHOW_104_A_0099"]);
+  const loc = r.changes.find((c) => c.before.color === 5);
+  assert.strictEqual(loc.after.name, "SHOW_104_A_0010  Paint out boom #vfx #turnover", "locator name follows its notes");
+  assert.strictEqual(r.changes.find((c) => c.before.color === 2 && c.before.start === undefined && c.before.name === "SHOW_104_A_0010").after.name, "SHOW_104_A_0010");
+  const two = ms.concat([{ name: "SHOW_104_A_0020", comments: "again", color: 2, start: 30, duration: 2 }]);
+  assert.deepStrictEqual(A.plan(two, { action: "multifind", list: "SHOW_104_A_0020", addTag: "x" }).dupes, ["SHOW_104_A_0020"], "two spanners with one code is a duplicate");
+}
+
 console.log("actions tests passed");
