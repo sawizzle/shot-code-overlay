@@ -1,0 +1,50 @@
+name: Something went wrong
+description: The panel did the wrong thing, showed an error, or would not install
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you saw, and what you expected. Screenshots are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: |
+        1. Park on a shot
+        2. Press "clip at playhead"
+        3. ...
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Shot Code Overlay version
+      description: On the panel's ☰ › about page, or the number in the installer's file name
+      placeholder: "0.5.3"
+    validations:
+      required: true
+  - type: input
+    id: premiere
+    attributes:
+      label: Premiere Pro version
+      placeholder: "Premiere Pro 2026 (26.0.2)"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "macOS 15.5"
+    validations:
+      required: false
+  - type: input
+    id: sequence
+    attributes:
+      label: Sequence frame size and frame rate
+      placeholder: "1920×1080, 23.976"
+    validations:
+      required: false

@@ -1,0 +1,17 @@
+name: Idea or request
+description: Something Shot Code Overlay should do, or do better
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like?
+      description: Say what you were trying to do. A real example from your own work helps most.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What do you do today instead?
+    validations:
+      required: false

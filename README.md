@@ -6,7 +6,8 @@ Every effects shot in your cut: named, numbered, marked and burned in. One click
 <p align="center">
   <a href="../../releases/latest"><b>Download the installer</b></a> ·
   <a href="https://sawizzle.github.io/shot-code-overlay/docs/media/walkthrough.mp4"><b>Watch the 3-minute walkthrough</b></a> ·
-  <a href="https://sawizzle.github.io/shot-code-overlay/demo/"><b>Try the live demo in your browser</b></a>
+  <a href="https://sawizzle.github.io/shot-code-overlay/demo/"><b>Try the live demo in your browser</b></a> ·
+  <a href="../../issues/new/choose"><b>Report a problem</b></a>
 </p>
 
 <p align="center">
@@ -163,6 +164,11 @@ python3 -m http.server 8765
 open http://127.0.0.1:8765/demo/
 ```
 
+## Found a problem? Have an idea?
+
+[Open an issue](../../issues/new/choose): there's a short form that asks for the few details that matter. For a
+question, or to show how your show uses it, use [Discussions](../../discussions).
+
 ## For developers
 
 | Path | What |
@@ -177,5 +183,9 @@ open http://127.0.0.1:8765/demo/
 
 The overlay text is drawn with glyphs baked from **Russo One** by Jovanny Lemonad, used under the SIL Open Font
 License 1.1 (`licenses/OFL-RussoOne.txt`).
+
+## License
+
+[MIT](LICENSE) for the panel's code. The baked Russo One glyphs stay under the SIL Open Font License, as above.
 
 <p align="center"><sub>A Purple Daddy tool.</sub></p>
