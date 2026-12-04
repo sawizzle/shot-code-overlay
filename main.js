@@ -9,7 +9,7 @@
 // Pure logic lives in core.js (codes, numbering, captions, overlay planning), actions.js (bulk marker edits) and
 // png.js (the PNG renderer); all unit-tested.
 
-const VERSION = "0.5.2";
+const VERSION = "0.5.3";
 const ppro = require("premierepro");
 const uxp = require("uxp");
 const fsStore = uxp.storage.localFileSystem;
@@ -120,9 +120,28 @@ async function getCtx() {
   if (!seq) throw new Error("No active sequence (click the timeline first)");
   const tb = await safe(() => seq.getTimebase());
   const zero = await safe(() => seq.getZeroPoint());
-  return { project, seq, fps: Core.fpsFromTimebase(tb), offsetSec: secs(zero) || 0 };
+  const fps = Core.fpsFromTimebase(tb);
+  const vdf = await displayFormat(seq);
+  return { project, seq, fps, offsetSec: secs(zero) || 0, vdf, df: isDropFrame(vdf, fps) };
 }
-const tc = (ctx, sec) => Core.formatTC(sec, (ctx || ctxCache || {}).fps || 23.976, (ctx || ctxCache || {}).offsetSec || 0);
+// the sequence's timecode display setting, as Premiere reports it (a number), or undefined when it cannot be read
+async function displayFormat(seq) {
+  try {
+    const st = await seq.getSettings(); const v = st ? await st.getVideoDisplayFormat() : undefined;
+    // Premiere hands back a TimeDisplay object whose `type` is the number
+    return (v && typeof v === "object") ? (v.type !== undefined ? v.type : v.value) : v;
+  } catch (e) { return undefined; }
+}
+// does the sequence show drop-frame timecode? (only 29.97, 59.94 and 119.88 can)
+// Premiere 26 reports 102 for 29.97 drop-frame (103 non-drop) and 106 for 59.94 drop-frame (107 non-drop).
+// Anything else, or a setting that cannot be read, is shown as non-drop.
+function isDropFrame(v, fps) {
+  if (!Core.dropPerMinute(fps) || v === undefined || v === null) return false;
+  const S = ppro.SequenceSettings || {};
+  const drop = [S.VIDEO_DISPLAY_FORMAT_2997 !== undefined ? Number(S.VIDEO_DISPLAY_FORMAT_2997) : 102, 106];
+  return drop.includes(Number(v));
+}
+const tc = (ctx, sec) => { const c = ctx || ctxCache || {}; return Core.formatTC(sec, c.fps || 23.976, c.offsetSec || 0, !!c.df); };
 
 async function inOut(seq) {
   const i0 = secs(await safe(() => seq.getInPoint())), o0 = secs(await safe(() => seq.getOutPoint()));
@@ -634,7 +653,7 @@ async function exportSrt() {
     const { p } = await computeJobs(ctx);
     plan = p; renderPlan();
     if (!p.jobs.length) throw new Error("No shot codes found to export");
-    const r = Core.toSRT(p.jobs, ctx.fps);
+    const r = Core.toSRT(p.jobs, ctx.fps, ctx.df);
     const seqName = String($("seqName").textContent || "sequence").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 60);
     const where = await writeToDesktop("ShotCodes_" + seqName + ".srt", r.text);
     const lines = [{ kind: "ok", text: "Wrote " + r.count + " captions to " + where }];
@@ -1692,7 +1711,7 @@ function driveRead(file) { try { return JSON.parse(require("fs").readFileSync(DR
 function driveWrite(obj) { try { require("fs").writeFileSync(DRIVE_DIR + "/result.json", JSON.stringify(obj, null, 1)); } catch (e) { log("Drive: cannot write result (" + errMsg(e) + ")"); } }
 function driveState() {
   return {
-    version: VERSION, page: currentPage(), sequence: $("seqName").textContent, meta: $("seqMeta").textContent, status: $("status").textContent,
+    version: VERSION, page: currentPage(), sequence: $("seqName").textContent, fps: ctxCache ? ctxCache.fps : null, dropFrame: ctxCache ? !!ctxCache.df : null, displayFormat: ctxCache ? String(ctxCache.vdf) : null, displayFormats: (() => { const S = ppro.SequenceSettings || {}, o = {}; for (const k of ["VIDEO_DISPLAY_FORMAT_2997", "VIDEO_DISPLAY_FORMAT_2997_NON_DROP", "VIDEO_DISPLAY_FORMAT_23976", "VIDEO_DISPLAY_FORMAT_25", "VIDEO_DISPLAY_FORMAT_FRAMES"]) o[k.replace("VIDEO_DISPLAY_FORMAT_", "")] = String(S[k]); return o; })(), playheadTc: (ctxCache && probeAt !== null) ? tc(ctxCache, probeAt) : null, meta: $("seqMeta").textContent, status: $("status").textContent,
     viewAll: $("viewAll").textContent, sample: { before: $("sampBefore").textContent, after: $("sampAfter").textContent, count: $("sampCount").textContent, button: $("btnAct").disabled ? "disabled" : "enabled" },
     results: $("results").classList.contains("hidden") ? null : lastResult, undoReady: !!lastUndo,
     cut: cfg.target,

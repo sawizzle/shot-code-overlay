@@ -152,6 +152,8 @@
     getTimebase: () => String(Math.round(TPS / FPS)),
     getZeroPoint: () => T(3600 * Math.round(FPS) / FPS),          // 01:00:00:00
     getFrameSize: () => ({ width: FRAME.width, height: FRAME.height }),
+    // ?df=1 makes a 29.97 or 59.94 sequence show drop-frame timecode. The numbers are the ones Premiere reports.
+    getSettings: () => ({ getVideoDisplayFormat: () => ({ type: Math.abs(FPS - Math.round(FPS)) < 0.001 ? 110 : Math.round(FPS) === 30 ? (ask("df") === "1" ? 102 : 103) : Math.round(FPS) === 60 ? (ask("df") === "1" ? 106 : 107) : 110 }) }),
     getVideoTrackCount: () => tracks.length,
     getVideoTrack: (i) => ({ getTrackItems: () => sortTrack(i).slice() }),
     getInPoint: () => (state.inPoint === null ? null : T(state.inPoint)),
@@ -196,6 +198,7 @@
     },
   };
   const ppro = {
+    SequenceSettings: { VIDEO_DISPLAY_FORMAT_2997: 102, VIDEO_DISPLAY_FORMAT_2997_NON_DROP: 103, VIDEO_DISPLAY_FORMAT_23976: 110 },
     Project: { getActiveProject: () => project },
     Markers: { getMarkers: () => markersObj },
     Marker: { MARKER_TYPE_COMMENT: "Comment" },

@@ -69,12 +69,12 @@ assert.ok(placed > 2500, "enough cases placed: " + placed);
 C.setFormat({ prefix: "SHOW", ep: false, tag: true });
 
 // ---- timecode: text -> seconds -> text is exact at every frame, at every rate a sequence can have
-for (const fps of [23.976, 24, 25, 29.97, 30, 50, 59.94, 60].map((f) => (Math.abs(f - Math.round(f)) > 0.001 ? Math.round(f) * 1000 / 1001 : f))) {
+for (const fps of [10, 12, 15, 23.976, 24, 25, 29.97, 30, 47.952, 48, 50, 59.94, 60, 100, 119.88, 120].map((f) => (Math.abs(f - Math.round(f)) > 0.001 ? Math.round(f) * 1000 / 1001 : f))) {
   const base = Math.round(fps), off = 3600 * base / fps;       // a sequence that starts at 01:00:00:00
   for (let i = 0; i < 400; i++) {
     const frame = i < 50 ? i : int(0, base * 3600 * 3);
     const sec = frame / fps, tc = C.formatTC(sec, fps, off);
-    assert.ok(/^\d\d:\d\d:\d\d:\d\d$/.test(tc), "timecode shape " + tc);
+    assert.ok(/^\d\d:\d\d:\d\d:\d{2,3}$/.test(tc), "timecode shape " + tc);
     assert.ok(Number(tc.slice(9)) < base, "frames below the rate: " + tc + " at " + fps);
     const back = C.tcToSeconds(tc, fps, off);
     assert.ok(Math.abs(back - sec) < 1e-6, "round trip at " + fps + ": frame " + frame + " -> " + tc + " -> " + back + " vs " + sec);
@@ -107,6 +107,51 @@ for (const fps of [23.976, 24, 25, 29.97, 30, 50, 59.94, 60].map((f) => (Math.ab
   assert.ok(Math.abs(C.tcToSeconds("00:01:00;04", fps60, 0) - 3600 / fps60) < 1e-6, "59.94 drops four");
   // a semicolon at a rate that has no drop-frame is read as a plain separator
   assert.ok(Math.abs(C.tcToSeconds("00:01:00;02", 24, 0) - 60 - 2 / 24) < 1e-9, "24 fps has no drop-frame");
+}
+
+// ---- drop-frame timecode on screen: the way Premiere shows it, and back again, at every frame
+{
+  const ntsc = (n) => n * 1000 / 1001;
+  // the well-known points
+  assert.strictEqual(C.formatTC(1799 / ntsc(30), ntsc(30), 0, true), "00;00;59;29");
+  assert.strictEqual(C.formatTC(1800 / ntsc(30), ntsc(30), 0, true), "00;01;00;02", "frames ;00 and ;01 of that minute do not exist");
+  assert.strictEqual(C.formatTC(17981 / ntsc(30), ntsc(30), 0, true), "00;09;59;29");
+  assert.strictEqual(C.formatTC(17982 / ntsc(30), ntsc(30), 0, true), "00;10;00;00", "nothing is dropped on the tenth minute");
+  assert.strictEqual(C.formatTC(107892 / ntsc(30), ntsc(30), 0, true), "01;00;00;00", "one hour of clock time");
+  assert.strictEqual(C.formatTC(3600 / ntsc(60), ntsc(60), 0, true), "00;01;00;04", "59.94 drops four");
+  assert.strictEqual(C.formatTC(107892 / ntsc(30), ntsc(30), 0, false), "00:59:56:12", "the same frame in non-drop");
+  // rates with no drop-frame ignore the request
+  assert.strictEqual(C.formatTC(1800 / 30, 30, 0, true), "00:01:00:00");
+  assert.strictEqual(C.formatTC(1440 / ntsc(24), ntsc(24), 0, true), "00:01:00:00");
+  assert.strictEqual(C.dropPerMinute(ntsc(30)), 2); assert.strictEqual(C.dropPerMinute(ntsc(60)), 4); assert.strictEqual(C.dropPerMinute(ntsc(120)), 8);
+  assert.strictEqual(C.dropPerMinute(30), 0); assert.strictEqual(C.dropPerMinute(ntsc(24)), 0); assert.strictEqual(C.dropPerMinute(25), 0);
+  for (const fps of [ntsc(30), ntsc(60), ntsc(120)]) {
+    const base = Math.round(fps), drop = base / 15;
+    let last = "";
+    // every frame of the first 21 minutes, then random frames across ten hours
+    for (let i = 0; i < base * 60 * 21 + 3000; i++) {
+      const frame = i < base * 60 * 21 ? i : int(0, base * 36000);
+      const tc = C.formatTC(frame / fps, fps, 0, true);
+      const m = tc.match(/^(\d\d);(\d\d);(\d\d);(\d{2,3})$/);
+      assert.ok(m, "drop-frame shape " + tc);
+      const mm = Number(m[2]), ss = Number(m[3]), ff = Number(m[4]);
+      assert.ok(ff < base && ss < 60 && mm < 60, "in range " + tc);
+      assert.ok(!(ss === 0 && ff < drop && mm % 10 !== 0), "a dropped number is never shown: " + tc + " at " + fps);
+      if (i < base * 60 * 21) { assert.ok(tc > last, "timecode always moves forward: " + last + " -> " + tc); last = tc; }
+      assert.ok(Math.abs(C.tcToSeconds(tc, fps, 0) - frame / fps) < 1e-6, "round trip " + tc + " at " + fps);
+      // and it stays within a couple of frames of the clock
+      const clock = Number(m[1]) * 3600 + mm * 60 + ss + ff / base;
+      assert.ok(Math.abs(clock - frame / fps) < 3 * drop / base, "keeps step with the clock: " + tc);
+    }
+    // with a sequence that starts at 01;00;00;00
+    const off = C.tcToSeconds("01;00;00;00", fps, 0);
+    assert.strictEqual(C.formatTC(0, fps, off, true), base > 100 ? "01;00;00;000" : "01;00;00;00");
+    assert.ok(Math.abs(C.tcToSeconds(C.formatTC(123.4567, fps, off, true), fps, off) - Math.round(123.4567 * fps) / fps) < 1e-6);
+  }
+  // captions on a drop-frame sequence are written in clock time; on a non-drop one in timecode time
+  const fps = ntsc(30), jobs = [{ code: "SHOW_010_0010", start: 107892 / fps, end: 107892 / fps + 2 }];
+  assert.ok(C.toSRT(jobs, fps, true).text.includes("00:59:59,996 --> "), "drop-frame: " + C.toSRT(jobs, fps, true).text.split("\n")[1]);
+  assert.ok(C.toSRT(jobs, fps, false).text.includes("00:59:56,400 --> "), "non-drop: " + C.toSRT(jobs, fps, false).text.split("\n")[1]);
 }
 
 console.log("fuzz tests passed (" + cases + " new shots over 1500 random cuts, " + placed + " placed, " + noRoom + " with no room)");
