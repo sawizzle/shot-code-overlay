@@ -33,6 +33,8 @@ const cfg = Object.assign({
 }, (() => { try { return JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch (e) { return {}; } })());
 const applyFormat = () => Core.setFormat({ prefix: cfg.fmtPrefix, ep: cfg.fmtEp, tag: cfg.fmtTag });
 applyFormat();
+// a stand-in middle part for example codes: a number for a scene / sequence / reel, else the label's first letters
+const sampleTag = () => (/^(scene|sequence|seq|reel)$/.test(tagLabel()) ? "010" : tagLabel().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3) || "010");
 // what the middle part of a code is called here (scene, sequence, camera…)
 const tagLabel = () => String(cfg.fmtTagLabel || "").trim().toLowerCase() || "scene";
 const Png = window.ShotPng || null;
@@ -270,9 +272,32 @@ async function rereadMarkers() {
 }
 function openMenu() { $("menu").classList.remove("hidden"); $("scrim").classList.remove("hidden"); }
 function closeMenu() { $("menu").classList.add("hidden"); $("scrim").classList.add("hidden"); }
+const REM_PX = 16;       // one rem at 100 %
+let cssSrc = null;       // the style sheet as written, in rem
 function setZoom(z) {
   cfg.zoom = Math.max(50, Math.min(175, z)); saveCfg();
-  document.documentElement.style.fontSize = (12 * cfg.zoom / 100) + "px";
+  // Premiere's rem is always 16 px, whatever the root font size: the style sheet (and the few inline styles in
+  // rem) are rewritten in px for the zoom
+  const k = REM_PX * cfg.zoom / 100;
+  const toPx = (t) => String(t).replace(/(-?\d*\.?\d+)rem/g, (m, n) => (Math.round(Number(n) * k * 100) / 100) + "px");
+  const old = $("css");
+  if (cssSrc === null) cssSrc = old.textContent;
+  // a fresh style element, and the panel taken out of the page for a moment: Premiere otherwise leaves some
+  // elements at their old size
+  const st = document.createElement("style");
+  st.id = "css"; st.textContent = toPx(cssSrc);
+  old.parentNode.replaceChild(st, old);
+  // the panel is taken out of the page and put straight back, so every element is measured again (in one go:
+  // nothing else may run while it is out)
+  const app = $("app"), home = app.parentNode, after = app.nextSibling, top = $("body").scrollTop;
+  try { home.removeChild(app); home.insertBefore(app, after); } catch (e) { if (!app.parentNode) home.appendChild(app); }
+  try { $("body").scrollTop = top; } catch (e) { /* not scrollable yet */ }
+  fitKey = "";
+  for (const e of $$("[style]")) {
+    const src = e.getAttribute("data-rem") || e.getAttribute("style") || "";
+    if (!/rem/.test(src)) continue;
+    e.setAttribute("data-rem", src); e.setAttribute("style", toPx(src));
+  }
   $("zoomPct").textContent = cfg.zoom + "%";
   fitWidth();
 }
@@ -280,7 +305,7 @@ function setZoom(z) {
 // counts too; it is checked on resize and on a slow timer, for hosts that do not send resize events.
 let fitKey = "";
 function fitWidth() {
-  const fs = parseFloat(document.documentElement.style.fontSize) || 12;
+  const fs = REM_PX * (cfg.zoom || 100) / 100;
   const px = $("app").clientWidth || window.innerWidth || 400;
   const k = px + "/" + fs;
   if (k === fitKey) return;
@@ -658,6 +683,12 @@ function readNumInputs() {
 }
 // what a row that cannot get a code is missing
 const missingWhat = () => (cfg.fmtEp && !cfg.ep ? "episode" : tagLabel());
+// the words next to a tick box: a plain text node after the box (Premiere dims text in a span inside a label)
+function chkText(inputId, text) {
+  const lab = $(inputId).parentNode;
+  for (let n = lab.lastChild; n; n = n.previousSibling) if (n.nodeType === 3) { if (n.nodeValue !== text) n.nodeValue = text; return; }
+  lab.appendChild(document.createTextNode(text));
+}
 // everything on screen that names the code format: the chips, the labels, which rows show
 function updateFormatUi() {
   const f = Core.getFormat(), L = tagLabel();
@@ -669,8 +700,8 @@ function updateFormatUi() {
   cls($("rowEp"), "hidden", !f.ep);
   for (const id of ["rowTagLabel", "rowDefTag", "rowNeighbour", "rowScope"]) cls($(id), "hidden", !f.tag);
   $("lblDefTag").textContent = L + " when nothing else gives one";
-  $("lblNeighbour").textContent = "use the " + L + " of the shot before it";
-  $("lblScope").textContent = "one count for all shots (not one per " + L + ")";
+  chkText("tagNeighbour", "use the " + L + " of the shot before it");
+  chkText("chkScope", "one count for all shots (not one per " + L + ")");
   $("mRules").textContent = L + " rules";
   const pr = pageEl("rules");
   pr.setAttribute("data-title", L + " rules"); pr.setAttribute("data-sub", "the " + L + ", read from the clip name");
@@ -734,12 +765,12 @@ function numberProposal() {
   for (const r of proposal) if (!r.include) { r.finalCode = ""; r.state = ""; }
   // the sample: first queued code, or what the next shot would get
   const at = probeAt === null ? 1e12 : probeAt;
-  const probeTag = cfg.defTag || neighbourTag(at) || "010";
+  const probeTag = cfg.defTag || neighbourTag(at) || sampleTag();
   const probe = slot ? Core.allocateSlots([{ tag: probeTag, start: at }], opts) : Core.allocate([{ tag: probeTag }], opts);
   const first = active.find((r) => r.finalCode);
   const ready = !f.ep || !!cfg.ep;
   $("numSample").textContent = first ? first.finalCode : (ready ? (probe[0].finalCode || "no free number here") + (slot ? "  · for a shot at the playhead" : "") : "type the episode");
-  $("idSample").textContent = Core.formatCode(cfg.ep || "101", cfg.defTag || "010", cfg.numStart || 10, cfg.numPad);
+  $("idSample").textContent = Core.formatCode(cfg.ep || "101", cfg.defTag || sampleTag(), cfg.numStart || 10, cfg.numPad);
   const info = (active.length ? items.info : probe.info) || {};
   const epKey = f.ep ? cfg.ep : "";
   const digits = info.series && info.series[epKey];
@@ -747,7 +778,7 @@ function numberProposal() {
   let txt = "";
   if (slot) {
     const who = perTag && info.key ? L + " " + info.key : (f.ep ? "episode " + cfg.ep : "this sequence");
-    txt = !ready ? "" : info.run ? "Numbers go between the neighbours in cut order (" + (perTag && info.key ? who : "main run") + ": " + info.first + " … " + info.last + ", " + info.run + " shots)."
+    txt = !ready ? "" : info.run ? "Numbers go between the neighbours in cut order (" + (perTag && info.key ? who : "main run") + ": " + (info.run === 1 ? "one shot so far, " + info.first : info.first + " … " + info.last + ", " + info.run + " shots") + ")."
       : "No codes for " + who + " yet: starting at " + cfg.numStart + ".";
   } else if (ready && digits) {
     txt = "Codes here use " + digits + "-digit numbers. ";
@@ -1007,7 +1038,7 @@ function updatePngUi() {
   $("pngX").value = String(mx); $("pngY").value = String(my);
   $("pngBase").value = cfg.pngBase || ""; $("pngBin").value = cfg.pngBin || "";
   const ep = cfg.ep || seqEpisode || "101";
-  const code = (proposal.find((r) => r.finalCode) || {}).finalCode || Core.formatCode(ep, cfg.defTag || "010", cfg.numStart || 10, cfg.numPad);
+  const code = (proposal.find((r) => r.finalCode) || {}).finalCode || Core.formatCode(ep, cfg.defTag || sampleTag(), cfg.numStart || 10, cfg.numPad);
   const sub = "A001C003_240131_R1AB.MOV";
   const pv = $("pngPrev");
   const wpx = Math.min(pv.clientWidth || 300, 420);
@@ -1673,7 +1704,7 @@ async function driveRun(cmd) {
       set("chkRange", a.rangeOnly, "checked"); set("selSource", a.source); set("colSpan", a.newColor);
       set("numMode", a.numMode); set("mkSpan", a.mkSpan, "checked"); set("mkLoc", a.mkLoc, "checked"); set("mkPng", a.mkPng, "checked");
       set("colSpan", a.colSpan); set("colInh", a.colInh); set("colLoc", a.colLoc);
-      if (a.pngTrack !== undefined) setPngTrack(Number(a.pngTrack));
+      if (a.pngTrack !== undefined) { setPngTrack(Number(a.pngTrack)); pngTrackNote = ""; }
       if (a.pngX !== undefined) cfg.pngX = Number(a.pngX);
       if (a.pngY !== undefined) cfg.pngY = Number(a.pngY);
       if (a.pngAnchor !== undefined) cfg.pngAnchor = String(a.pngAnchor);
@@ -1777,10 +1808,13 @@ async function drivePoll() {
     log("Drive: " + cmd.action + (cmd.args ? " " + JSON.stringify(cmd.args) : ""));
     await driveRun(cmd);
   } catch (e) { out.ok = false; out.error = errMsg(e); log("Drive error: " + out.error); }
-  out.log = ($("log").value || "").slice(logStart).trim().split("\n");
-  if (out.log.some((l) => / failed: /.test(l))) out.ok = false;
-  if (driveExtraOut) { out.data = driveExtraOut; driveExtraOut = null; }
-  Object.assign(out, driveState(), { finishedAt: new Date().toISOString() });
+  try {
+    out.log = ($("log").value || "").slice(logStart).trim().split("\n");
+    if (out.log.some((l) => / failed: /.test(l))) out.ok = false;
+    if (driveExtraOut) { out.data = driveExtraOut; driveExtraOut = null; }
+    Object.assign(out, driveState());
+  } catch (e) { out.ok = false; out.error = (out.error ? out.error + "; " : "") + "state not readable: " + errMsg(e); }
+  out.finishedAt = new Date().toISOString();
   driveWrite(out);
   driveRunning = false;
 }

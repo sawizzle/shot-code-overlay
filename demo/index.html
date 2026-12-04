@@ -222,8 +222,8 @@ $s("lanes").addEventListener("click", (e) => {
 window.T = {
   async ready() {
     for (let i = 0; i < 100; i++) { try { if (W().ShotCodePanel && D().getElementById("seqName").textContent === "SHOW_R2_v014") break; } catch (e) {} await wait(100); }
-    for (let i = 0; i < 8 && D().getElementById("zoomPct").textContent !== "125%"; i++) {
-      D().getElementById(parseInt(D().getElementById("zoomPct").textContent) > 125 ? "zOut" : "zIn").click(); await wait(150);
+    for (let i = 0; i < 8 && D().getElementById("zoomPct").textContent !== "100%"; i++) {
+      D().getElementById(parseInt(D().getElementById("zoomPct").textContent) > 100 ? "zOut" : "zIn").click(); await wait(150);
     }
     await wait(300); draw(true);
     return D().getElementById("seqName").textContent;
