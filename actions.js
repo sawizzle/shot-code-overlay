@@ -130,13 +130,14 @@
   function plan(markers, spec) {
     const s = spec || {};
     const res = { changes: [], skipped: [], sample: null, notFound: [], dupes: [], errors: [] };
-    const field = s.field || "shot";
+    const textTool = ["add", "case", "replace", "substitute"].includes(s.action);
+    const field = s.field || (textTool ? "" : "shot");
     const setColor = (s.setColor === undefined || s.setColor === null || s.setColor === "" || s.setColor === "none") ? null : Number(s.setColor);
-    if (["add", "case", "replace", "substitute"].includes(s.action) && !FIELDS[field]) res.errors.push("choose a field");
+    if (textTool && !FIELDS[field]) res.errors.push("choose a field");
     if (s.action === "add" && !s.prefix && !s.suffix) res.errors.push("type a prefix and/or a suffix");
     if (s.action === "case" && !["lower", "upper", "sentence"].includes(s.to)) res.errors.push("choose a case");
     if (s.action === "substitute" && !s.find) res.errors.push("type the text to change");
-    if (s.action === "replace" && (s.value === undefined || s.value === null)) res.errors.push("type the new value");
+    if (s.action === "replace" && (s.value === undefined || s.value === null || (String(s.value).trim() === "" && field !== "comment" && field !== "desc"))) res.errors.push("type the new value");
     if (s.action === "turnover" && !s.suffix) res.errors.push("type a plate suffix");
     if (s.action === "multifind" && !parseList(s.list).length) res.errors.push("paste a list of shot codes");
     if (s.action === "multifind" && setColor === null && !s.addTag) res.errors.push("choose a colour and/or a tag to add");
@@ -154,7 +155,8 @@
       for (const w of want) {
         const found = byShot[w] || byShot[Core.findShotCode(w) || ""];
         if (!found) { res.notFound.push(w); continue; }
-        if (found.length > 1) res.dupes.push(w);
+        const locs = found.filter((i) => isLocator(markers[i])).length;
+        if (locs > 1 || found.length - locs > 1) res.dupes.push(w);
         for (const i of found) hit.push(i);
       }
       idx = Array.from(new Set(hit)).sort((a, b) => a - b);
@@ -165,7 +167,10 @@
       const f = fields(m);
       const before = { name: String(m.name || ""), comments: String(m.comments || ""), color: m.color };
       let after = { name: before.name, comments: before.comments, color: before.color };
-      const put = (fld, val) => { const w = writeField(after, fld, val); after.name = w.name; after.comments = w.comments; };
+      const put = (fld, val) => {
+        const w = writeField(after, fld, val); after.name = w.name; after.comments = w.comments;
+        if (fld === "desc" && isLocator(m) && f.shot && before.name.trim().toUpperCase() !== f.shot) after.name = locatorName(f.shot, splitGuard(after.comments).head);
+      };
       const cur = f[field];
       switch (s.action) {
         case "colours": {

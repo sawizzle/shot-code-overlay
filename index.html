@@ -55,7 +55,7 @@
     .frow { display: flex; align-items: center; margin: 0.65rem 0; }
     /* Premiere ignores text-align on a label: the label is a flex row pushed to the right instead */
     .frow > label:first-child { width: 42%; display: flex; justify-content: flex-end; text-align: right; padding-right: 0.9rem; color: #B9A7CB; font-size: 1.1rem; flex: none; box-sizing: border-box; }
-    .frow .ctl { flex: 1; min-width: 0; display: flex; align-items: center; }
+    .frow .ctl { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; }
     .frow .ctl > * { margin-right: 0.4rem; }
     input[type=text], textarea { background: transparent; color: #F4ECF8; border: none; border-bottom: 1px solid #7A62A0; font-family: inherit; font-size: 1.15rem; padding: 0.25rem 0.2rem; }
     input[type=text] { width: 100%; min-width: 3rem; }
@@ -156,6 +156,29 @@
     .nudge { width: 2rem; height: 2rem; border-radius: 0.4rem; margin-right: 0.3rem; margin-left: 0; line-height: 1.9rem; }
     .sep { color: #7A62A0; margin: 0 0.4rem; }
     .link.on { color: #FFFFFF; border-bottom: 1px solid #B070D0; }
+    /* a narrow panel, or a big zoom on a small one (classes set in main.js from the width in rem): labels go above
+       their controls, rows wrap, and the header and footer shed what does not fit */
+    select { max-width: 100%; }
+    .menu { max-width: 100%; box-sizing: border-box; }
+    .brand { min-width: 0; white-space: nowrap; overflow: hidden; }
+    .zoom { flex: none; white-space: nowrap; }
+    #app.narrow #pgSection { display: none; }
+    #app.narrow .frow { flex-wrap: wrap; }
+    #app.narrow .frow > label:first-child { width: 100%; justify-content: flex-start; text-align: left; padding: 0 0 0.25rem 0; }
+    #app.narrow .frow .ctl { flex-wrap: wrap; flex-basis: 100%; }
+    #app.narrow .frow .ctl > * { margin-bottom: 0.25rem; }
+    #app.narrow select { min-width: 0; }
+    #app.narrow .samp span:first-child { width: auto; }
+    #app.mid .code { white-space: normal; word-break: break-all; }
+    #app.mid .qrow .tc { display: none; }
+    #app.narrow .qrow input.tagin { width: 4rem; }
+    #app.narrow .pill { padding-left: 0.9rem; padding-right: 0.9rem; white-space: normal; }
+    #app.narrow .prev { max-width: 100%; }
+    #app.tiny #pgSub { display: none; }
+    #app.tiny .brand .bt { display: none; }
+    #app.tiny .qrow .l1 { flex-wrap: wrap; }
+    #app.tiny .qrow .code { flex-basis: 100%; margin-top: 0.2rem; }
+    #app.tiny .qrow .kdot { display: none; }
     /* last, and with the id, so it beats every display rule above (.modal is display:flex) */
     #app .hidden { display: none; }
   </style>
@@ -417,7 +440,7 @@
     <textarea id="out" class="hidden" rows="6"></textarea>
   </div>
 
-  <div class="foot"><span class="brand"><img src="icons/plugin-dark@2x.png" alt="">SHOT CODE</span><span class="zoom"><span id="zoomPct">100%</span><div role="button" id="zOut" title="smaller">−</div><div role="button" id="zIn" title="bigger">+</div></span></div>
+  <div class="foot"><span class="brand"><img src="icons/plugin-dark@2x.png" alt=""><span class="bt">SHOT CODE</span></span><span class="zoom"><span id="zoomPct">100%</span><div role="button" id="zOut" title="smaller">−</div><div role="button" id="zIn" title="bigger">+</div></span></div>
 </div>
   <script src="core.js"></script>
   <script src="actions.js"></script>

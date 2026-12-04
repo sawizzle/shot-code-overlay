@@ -9,7 +9,7 @@
 // Pure logic lives in core.js (codes, numbering, captions, overlay planning), actions.js (bulk marker edits) and
 // png.js (the PNG renderer); all unit-tested.
 
-const VERSION = "0.5.0";
+const VERSION = "0.5.1";
 const ppro = require("premierepro");
 const uxp = require("uxp");
 const fsStore = uxp.storage.localFileSystem;
@@ -274,7 +274,22 @@ function setZoom(z) {
   cfg.zoom = Math.max(50, Math.min(175, z)); saveCfg();
   document.documentElement.style.fontSize = (12 * cfg.zoom / 100) + "px";
   $("zoomPct").textContent = cfg.zoom + "%";
+  fitWidth();
 }
+// A narrow panel, or a big zoom on a small one, gets a stacked layout. The width is measured in rem, so the zoom
+// counts too; it is checked on resize and on a slow timer, for hosts that do not send resize events.
+let fitKey = "";
+function fitWidth() {
+  const fs = parseFloat(document.documentElement.style.fontSize) || 12;
+  const px = $("app").clientWidth || window.innerWidth || 400;
+  const k = px + "/" + fs;
+  if (k === fitKey) return;
+  fitKey = k;
+  cls($("app"), "mid", px / fs < 36); cls($("app"), "narrow", px / fs < 30); cls($("app"), "tiny", px / fs < 21);
+  try { if (currentPage() === "overlays") updatePngUi(); } catch (e) { /* not ready yet */ }
+}
+try { window.addEventListener("resize", fitWidth); } catch (e) { /* no resize events here */ }
+setInterval(fitWidth, 800);
 
 function fillColorSelects() {
   for (const s of $$(".colorsel")) {
@@ -623,10 +638,12 @@ function readNumInputs() {
   cfg.tagNeighbour = $("tagNeighbour").checked;
   cfg.outDir = $("outDir").value.trim().replace(/\/+$/, "");
   applyFormat();
-  cfg.ep = $("numEp").value.trim().toUpperCase();
-  cfg.numStart = Number($("numStart").value) || 0;
-  cfg.numStep = Math.max(1, Number($("numStep").value) || 10);
-  cfg.numPad = Math.max(1, Number($("numPad").value) || 4);
+  // whole numbers, inside what a shot code can hold (2 to 8 digits); the boxes then show what is really used
+  const whole = (id, dflt, lo, hi) => { const t = String($(id).value).trim(), n = Math.round(Number(t)); return t !== "" && isFinite(n) ? Math.max(lo, Math.min(hi, n)) : dflt; };
+  cfg.ep = $("numEp").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  cfg.numStart = whole("numStart", 10, 0, 9999990);
+  cfg.numStep = whole("numStep", 10, 1, 100000);
+  cfg.numPad = whole("numPad", 4, 2, 8);
   cfg.numCont = $("chkCont").checked;
   cfg.numScope = $("chkScope").checked ? "episode" : "camera";
   cfg.defTag = Core.cleanTag($("defTag").value);
@@ -635,9 +652,12 @@ function readNumInputs() {
   cfg.mkSpan = $("mkSpan").checked; cfg.mkLoc = $("mkLoc").checked; cfg.mkPng = $("mkPng").checked;
   cfg.colSpan = $("colSpan").value; cfg.colInh = $("colInh").value; cfg.colLoc = $("colLoc").value;
   cls($("appendOpts"), "hidden", cfg.numMode === "slot");
+  for (const [id, v] of [["numEp", cfg.ep], ["numStart", cfg.numStart], ["numStep", cfg.numStep], ["numPad", cfg.numPad], ["defTag", cfg.defTag]]) if ($(id).value !== String(v)) $(id).value = String(v);
   updateFormatUi();
   saveCfg();
 }
+// what a row that cannot get a code is missing
+const missingWhat = () => (cfg.fmtEp && !cfg.ep ? "episode" : tagLabel());
 // everything on screen that names the code format: the chips, the labels, which rows show
 function updateFormatUi() {
   const f = Core.getFormat(), L = tagLabel();
@@ -749,7 +769,7 @@ function renderProposal() {
   el.innerHTML = proposal.map((r, i) =>
     '<div class="qrow' + (r.include ? "" : " off") + '"><div class="l1"><input type="checkbox" data-i="' + i + '" data-k="inc"' + (r.include ? " checked" : "") + '>' +
     (cfg.fmtTag ? '<input class="tagin" type="text" data-i="' + i + '" data-k="tag" value="' + esc(r.tag || "") + '" placeholder="' + esc(cfg.defTag || tagLabel()) + '">' : "") +
-    '<span class="tag ' + (r.state || "") + '">' + esc(r.state === "needs-tag" ? (cfg.fmtTag ? "no " + tagLabel() : "no episode") : (STATE_TEXT[r.state] || "")) + '</span>' +
+    '<span class="tag ' + (r.state || "") + '">' + esc(r.state === "needs-tag" ? "no " + missingWhat() : (STATE_TEXT[r.state] || "")) + '</span>' +
     '<div class="code">' + esc(r.finalCode || "") + '</div>' +
     (cfg.mkSpan ? '<span class="kdot" title="spanner" style="background:' + hexOf(rowColor(r, "spanner")) + '"></span>' : "") +
     (cfg.mkLoc ? '<span class="kdot" title="locator" style="background:' + hexOf(rowColor(r, "locator")) + '"></span>' : "") +
@@ -785,7 +805,7 @@ async function queueRows(ctx, rows) {
   numberProposal(); renderProposal();
   const noTag = proposal.filter((r) => r.include && r.state === "needs-tag").length;
   const bad = proposal.filter((r) => r.include && ["dup", "num-taken", "bad-code", "no-room"].includes(r.state)).length;
-  setStatus("Queued " + added + " shot(s)" + (skipped ? ", " + skipped + " already in the list" : "") + (noTag ? ". " + noTag + " need " + (cfg.fmtTag ? "a " + tagLabel() : "the episode") + ": type it in" + (cfg.fmtTag ? " the row" : "") : "") + (bad ? ". " + bad + " in red need a look" : "") + ".");
+  setStatus("Queued " + added + " shot(s)" + (skipped ? ", " + skipped + " already in the list" : "") + (noTag ? ". " + noTag + " need " + (missingWhat() === "episode" ? "the episode: type it under MAKE" : "a " + tagLabel() + ": type it in the row") : "") + (bad ? ". " + bad + " in red need a look" : "") + ".");
 }
 async function clipAtPlayhead(ctx) {
   const pos = secs(await ctx.seq.getPlayerPosition());
@@ -860,6 +880,7 @@ async function fromCsv(pathArg) {
     }
     const r = Core.parseBreakdown(String(text), ctx.fps, ctx.offsetSec);
     for (const e of r.errors.slice(0, 8)) log("CSV: " + e);
+    for (const e of (r.warnings || []).slice(0, 8)) log("CSV: " + e);
     if (!r.rows.length) throw new Error("No usable rows in " + f.name + (r.errors.length ? " (" + r.errors[0] + ")" : ""));
     const clips = await readClips(ctx.seq, cfg.target);
     const rows = r.rows.map((x) => {
@@ -868,6 +889,10 @@ async function fromCsv(pathArg) {
     });
     await queueRows(ctx, rows);
     if (r.errors.length) log("CSV: " + r.errors.length + " row(s) skipped, see above");
+    const said = [];
+    if (r.errors.length) said.push(r.errors.length + " row(s) could not be read");
+    if ((r.warnings || []).length) said.push(r.warnings.length + " code(s) in the file are not in this project's form and get a new code");
+    if (said.length) setStatus($("status").textContent + " " + said.join("; ") + " (see the log).");
   });
 }
 async function loadUsed() {
@@ -1358,7 +1383,7 @@ async function createMarkers() {
     if (!todo.length) throw new Error("Nothing queued: pick the shots first (step 1)");
     if (!cfg.mkSpan && !cfg.mkLoc && !cfg.mkPng) throw new Error("Tick at least one thing to make (step 2)");
     const bad = todo.filter((r) => r.state !== "ok");
-    if (bad.length) { renderProposal(); throw new Error(bad.length + " row(s) need attention (no " + tagLabel() + ", no room, code already taken, or bad code). Fix them or untick."); }
+    if (bad.length) { renderProposal(); throw new Error(bad.length + " row(s) need attention (no " + missingWhat() + ", no room, code already taken, or bad code). Fix them or untick."); }
     const seen = new Set();
     for (const r of todo) { if (seen.has(r.finalCode) || usedBase.has(r.finalCode)) throw new Error("Duplicate code " + r.finalCode + ", nothing was written"); seen.add(r.finalCode); }
     const seqName = $("seqName").textContent;
@@ -1458,7 +1483,24 @@ const CFG_KEYS = ["fmtPrefix", "fmtEp", "fmtTag", "fmtTagLabel", "tagNeighbour",
 function takeSettings(o) {
   if (!o || typeof o !== "object") return 0;
   let n = 0;
-  for (const k of CFG_KEYS) if (o[k] !== undefined && o[k] !== null) { cfg[k] = o[k]; n++; }
+  // only values of the right kind are taken from a settings file
+  const KIND = {
+    bool: ["fmtEp", "fmtTag", "tagNeighbour", "numCont", "mkSpan", "mkLoc", "mkPng"],
+    text: ["fmtPrefix", "fmtTagLabel", "defTag", "rules", "pngBase", "pngBin", "outDir", "driveDir"],
+    num: ["numStart", "numStep", "numPad", "pngX", "pngY"],
+    colour: ["colSpan", "colInh", "colLoc"],
+  };
+  const ONE_OF = { numScope: ["episode", "camera"], numMode: ["slot", "append"], source: ["markers", "both", "clips"], pngAnchor: ["tl", "tr", "bl", "br"] };
+  for (const k of CFG_KEYS) {
+    let v = o[k];
+    if (v === undefined || v === null) continue;
+    if (KIND.bool.includes(k)) v = v === true || v === "true" || v === 1;
+    else if (KIND.text.includes(k)) v = String(v);
+    else if (KIND.num.includes(k)) { v = Number(v); if (!isFinite(v)) continue; }
+    else if (KIND.colour.includes(k)) { v = String(v); if (v !== "" && !/^[0-7]$/.test(v)) continue; }
+    else if (ONE_OF[k] && !ONE_OF[k].includes(v)) continue;
+    cfg[k] = v; n++;
+  }
   saveCfg(); applyFormat(); cfgToInputs();
   return n;
 }
@@ -1579,7 +1621,7 @@ $("btnMvTime").addEventListener("click", moveInTime);
 // Off unless a settings file names a "driveDir" folder and that folder exists. While switched on, the panel reads
 // cmd.json in that folder every 1.5 s, runs the same code a click runs, then writes result.json. Writes only run
 // on a sequence whose name starts with "ZZ_".
-const DRIVE_DIR = String(cfg.driveDir || "").trim().replace(/\/+$/, "");
+let DRIVE_DIR = String(cfg.driveDir || "").trim().replace(/\/+$/, "");
 let driveLast = null, driveRunning = false;
 function driveRead(file) { try { return JSON.parse(require("fs").readFileSync(DRIVE_DIR + "/" + file, "utf-8")); } catch (e) { return null; } }
 function driveWrite(obj) { try { require("fs").writeFileSync(DRIVE_DIR + "/result.json", JSON.stringify(obj, null, 1)); } catch (e) { log("Drive: cannot write result (" + errMsg(e) + ")"); } }
@@ -1617,6 +1659,8 @@ async function driveRun(cmd) {
   const set = (id, v, prop) => { if (v !== undefined) { $(id)[prop || "value"] = v; } };
   switch (cmd.action) {
     case "state": return;
+    case "zoom": setZoom(Number(a.pct) || 100); return;
+    case "audit": driveExtraOut = layoutAudit(); return;
     case "page": showPage(a.name); return;
     case "fill": showPage(a.page); clearOptions(a.page); driveFill(a.page, a.fields); return;
     case "act": showPage(a.page); clearOptions(a.page); driveFill(a.page, a.fields); return runAction(a.page);
@@ -1744,13 +1788,40 @@ $("chkDrive").checked = false;   // never on after a reload: tick it for a test 
 for (const ev of ["change", "click", "input"]) $("chkDrive").addEventListener(ev, () => setTimeout(driveSwitch, 0));
 // Premiere's UXP does not always report the checkbox as ticked, so a button drives the (hidden) box
 $("btnDrive").addEventListener("click", () => driveSwitch(!driveWasOn));
-// with no such folder there is no remote control: the box stays hidden and nothing is written
-let driveHere = false;
-try { require("fs").readdirSync(DRIVE_DIR); driveHere = !!DRIVE_DIR; } catch (e) { driveHere = false; }
-if (driveHere) {
-  setInterval(() => { drivePoll().catch((e) => driveBeat("poll error: " + errMsg(e))); }, 1500);
-  driveBeat("loaded");
-} else $("driveBox").classList.add("hidden");
+// layout problems on the page that is showing (for the automated checks): anything outside the panel, cut-off
+// text, a label on top of its control
+function layoutAudit() {
+  const W = $("app").clientWidth || window.innerWidth, out = [], bad = new Set();
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.classList.contains("hidden"); };
+  const name = (e) => (e.id ? "#" + e.id : e.className ? "." + String(e.className).split(" ")[0] : e.tagName.toLowerCase()) + " \"" + String(e.textContent || e.value || "").trim().replace(/\s+/g, " ").slice(0, 28) + "\"";
+  const b = $("body");
+  if (b.scrollWidth > b.clientWidth + 1) out.push("body scrolls sideways: " + b.scrollWidth + " > " + b.clientWidth);
+  for (const e of $$("#app *")) {
+    if (!vis(e)) continue;
+    const r = e.getBoundingClientRect();
+    if ((r.right > W + 1.5 || r.left < -1.5) && !(e.parentElement && bad.has(e.parentElement))) { bad.add(e); out.push("outside the panel (x " + Math.round(r.left) + ".." + Math.round(r.right) + " of " + W + "): " + name(e)); }
+    else if (e.parentElement && bad.has(e.parentElement)) bad.add(e);
+  }
+  for (const e of $$("#app label, #app .pill, #app .mitem, #app .code, #app .link, #pgTitle, #pgSub, #seqName, #app .bar, #app .chip")) if (vis(e) && e.scrollWidth > e.clientWidth + 1) out.push("text cut off: " + name(e));
+  for (const row of $$("#app .frow")) {
+    const l = row.querySelector("label"), c = row.querySelector(".ctl");
+    if (!l || !c || !vis(l) || !vis(c) || l.parentElement !== row) continue;
+    const p = l.getBoundingClientRect(), q = c.getBoundingClientRect();
+    if (p.width > 2 && q.width > 2 && p.right > q.left + 2 && p.bottom > q.top + 2 && q.bottom > p.top + 2) out.push("label on top of its control: " + name(l));
+  }
+  return { width: W, height: $("app").clientHeight, zoom: cfg.zoom, page: currentPage(), classes: $("app").className, issues: out };
+}
+// with no such folder there is no remote control: the box stays hidden and nothing is written. A plugin loaded
+// from its source folder (UXP Developer Tools) may also keep one next to its files, in "drive".
+(async () => {
+  if (!DRIVE_DIR) { try { const pf = await fsStore.getPluginFolder(); if (pf && pf.nativePath) DRIVE_DIR = String(pf.nativePath).replace(/\/+$/, "") + "/drive"; } catch (e) { /* not available here */ } }
+  let driveHere = false;
+  try { require("fs").readdirSync(DRIVE_DIR); driveHere = !!DRIVE_DIR; } catch (e) { driveHere = false; }
+  if (driveHere) {
+    setInterval(() => { drivePoll().catch((e) => driveBeat("poll error: " + errMsg(e))); }, 1500);
+    driveBeat("loaded");
+  } else $("driveBox").classList.add("hidden");
+})();
 
 // hooks for the browser preview tests (test/preview_flows.js)
 window.ShotCodePanel = { fromCsv, runAction, undoLast, refreshSeq, showPage, makeOverlays, checkOverlays, loadSettings, saveSettings, takeSettings };

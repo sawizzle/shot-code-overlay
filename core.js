@@ -612,8 +612,8 @@
   }
   function parseBreakdown(text, fps, offsetSec) {
     const lines = splitRecords(text).filter((l) => l.trim());
-    const rows = [], errors = [];
-    if (!lines.length) return { rows, errors: ["The file is empty"] };
+    const rows = [], errors = [], warnings = [];
+    if (!lines.length) return { rows, errors: ["The file is empty"], warnings };
     const delim = (lines[0].match(/\t/g) || []).length ? "\t" : (lines[0].match(/;/g) || []).length > (lines[0].match(/,/g) || []).length ? ";" : ",";
     let cols = splitDelimited(lines[0], delim);
     let map = {}, first = 0;
@@ -625,14 +625,17 @@
       const a = tcToSeconds(f[map.in], fps, offsetSec), b = tcToSeconds(f[map.out], fps, offsetSec);
       if (a === null || b === null) { errors.push("line " + (li + 1) + ": cannot read the timecodes"); continue; }
       if (b <= a) { errors.push("line " + (li + 1) + ": Out is not after In"); continue; }
+      const given = map.code !== undefined ? String(f[map.code] || "").trim() : "";
+      // text in the code column that is not a code in this project's form is reported, and the row gets a new code
+      if (given && !findShotCode(given)) warnings.push("line " + (li + 1) + ": \"" + given.slice(0, 40) + "\" is not a shot code in this project's form, so the row gets a new code");
       rows.push({
         start: a, end: b,
         tag: map.tag !== undefined ? (f[map.tag] || "") : "",
-        code: map.code !== undefined ? (findShotCode(f[map.code]) || "") : "",
+        code: findShotCode(given) || "",
         note: map.note !== undefined ? (f[map.note] || "") : "",
       });
     }
-    return { rows, errors };
+    return { rows, errors, warnings };
   }
 
 
