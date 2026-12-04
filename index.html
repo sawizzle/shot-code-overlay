@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    /* One action per page: a menu in the top-left, the target box, an OPTIONS form, a sample before/after, one
+       pill button, results with undo. */
+    html { font-size: 12px; }
+    html, body { height: 100%; margin: 0; background: #120A1C; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif; color: #E6DAF0; }
+    #app { position: relative; height: 100vh; display: flex; flex-direction: column; }
+    [role=button] { -webkit-user-select: none; user-select: none; }
+
+    /* header */
+    .top { display: flex; align-items: center; padding: 0.9rem 1.1rem; background: #180030; border-bottom: 1px solid #0C0614; flex: none; }
+    /* Premiere paints its own grey button over a styled <button> (seen live 11/12), so every button here is a div */
+    .burger { width: 2.4rem; height: 2.4rem; background: transparent; border: none; padding: 0.35rem 0.3rem; cursor: pointer; flex: none; box-sizing: border-box; }
+    .burger div { height: 0.25rem; background: #BFA6D6; border-radius: 0.15rem; margin: 0.32rem 0; }
+    .burger:hover div { background: #F0D8F0; }
+    .ttl { flex: 1; margin-left: 0.9rem; min-width: 0; }
+    #pgTitle { font-size: 1.55rem; color: #F4ECF8; line-height: 1.2; }
+    #pgSub { font-size: 1rem; color: #B9A7CB; }
+    #pgSection { font-size: 1.45rem; color: #B9A7CB; letter-spacing: 0.06rem; flex: none; }
+
+    /* menu */
+    .menu { position: absolute; top: 4.6rem; left: 0; bottom: 2.4rem; width: 17rem; background: #180030; z-index: 20; overflow-y: auto;
+            border-right: 1px solid #0C0614; padding: 0.4rem 0 1rem 0; }
+    .menu.hidden, .hidden { display: none; }
+    .mhead { color: #BFA6D6; font-size: 1.2rem; letter-spacing: 0.05rem; padding: 0.8rem 1.2rem 0.3rem 1.2rem; }
+    .mitem { display: block; color: #F0D8F0; font-size: 1.2rem; padding: 0.42rem 1.2rem 0.42rem 3.2rem; cursor: pointer; }
+    .mitem:hover { background: #3A1466; }
+    .mitem.on { color: #B070D0; }
+    .mline { border-top: 1px solid #33244A; margin: 0.5rem 0; }
+    .scrim { position: absolute; top: 4.6rem; left: 0; right: 0; bottom: 2.4rem; background: rgba(12,6,20,0.55); z-index: 15; }
+
+    /* body */
+    #body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 1rem 1.1rem 1.6rem 1.1rem; }
+    /* a wide panel keeps its form in a readable column */
+    #body > div, #body > textarea { max-width: 46rem; margin-left: auto; margin-right: auto; }
+    .tlabel { display: flex; align-items: center; color: #B9A7CB; font-size: 1.05rem; }
+    .tlabel b { color: #E6DAF0; font-weight: normal; letter-spacing: 0.04rem; }
+    .tlabel .grow { flex: 1; }
+    .req { color: #B070D0; margin-right: 0.3rem; }
+    a, .link { color: #D0A0EC; cursor: pointer; text-decoration: none; }
+    a:hover, .link:hover { color: #F0C0F0; }
+    .drop { border: 1px dashed #7A62A0; margin-top: 0.4rem; padding: 1.1rem 0.8rem; text-align: center; min-height: 2.6rem; }
+    #seqName { color: #F4ECF8; font-weight: bold; font-size: 1.15rem; word-break: break-all; }
+    #seqMeta { color: #B9A7CB; font-size: 1rem; margin-top: 0.3rem; }
+    .dropicons { text-align: right; margin-top: 0.3rem; }
+    .icon { display: inline-block; background: transparent; border: 1px solid #7A62A0; color: #B9A7CB; border-radius: 1rem; width: 1.7rem; height: 1.7rem; font-size: 1rem;
+            padding: 0; cursor: pointer; margin-left: 0.4rem; line-height: 1.6rem; text-align: center; box-sizing: border-box; flex: none; }
+    .icon:hover { color: #FFFFFF; border-color: #BFA6D6; }
+
+    .bar { background: #271A38; color: #E6DAF0; padding: 0.75rem 0.9rem; margin: 1.3rem 0 0.8rem 0; letter-spacing: 0.05rem; font-size: 1.1rem; }
+    .frow { display: flex; align-items: center; margin: 0.65rem 0; }
+    /* Premiere ignores text-align on a label: the label is a flex row pushed to the right instead */
+    .frow > label:first-child { width: 42%; display: flex; justify-content: flex-end; text-align: right; padding-right: 0.9rem; color: #B9A7CB; font-size: 1.1rem; flex: none; box-sizing: border-box; }
+    .frow .ctl { flex: 1; min-width: 0; display: flex; align-items: center; }
+    .frow .ctl > * { margin-right: 0.4rem; }
+    input[type=text], textarea { background: transparent; color: #F4ECF8; border: none; border-bottom: 1px solid #7A62A0; font-family: inherit; font-size: 1.15rem; padding: 0.25rem 0.2rem; }
+    input[type=text] { width: 100%; min-width: 3rem; }
+    input[type=text]:focus, textarea:focus { border-bottom-color: #B070D0; outline: none; }
+    input.short { width: 5.5rem; flex: none; }
+    /* Premiere ignores rows= on a textarea: heights are set here */
+    textarea { width: 100%; height: 9rem; box-sizing: border-box; border: 1px solid #7A62A0; border-radius: 0.3rem; font-size: 1.05rem; }
+    #rules { height: 26rem; }
+    textarea:focus { border-color: #B070D0; }
+    select { background: #1C1129; color: #F4ECF8; border: 1px solid #7A62A0; border-radius: 0.35rem; padding: 0.35rem 0.5rem; font-size: 1.1rem; min-width: 10rem; font-family: inherit; }
+    .chk { display: flex; align-items: center; color: #E6DAF0; font-size: 1.05rem; }
+    .chk input { margin-right: 0.45rem; }
+    .hint { color: #B9A7CB; font-size: 0.95rem; margin: 0.3rem 0; line-height: 1.35; }
+    .hint code { color: #F2C062; }
+
+    fieldset { border: 1px solid #33244A; border-radius: 0.4rem; margin: 1.3rem 0 0.4rem 0; padding: 0.4rem 0.8rem 0.8rem 0.8rem; }
+    legend { color: #E6DAF0; font-size: 1.05rem; padding: 0 0.4rem; }
+    .samp { display: flex; margin: 0.45rem 0; font-size: 1.1rem; }
+    .samp span:first-child { width: 30%; text-align: right; padding-right: 0.9rem; color: #7A62A0; flex: none; }
+    .samp .v { color: #B070D0; word-break: break-all; }
+    .samp .v.none { color: #7A62A0; }
+
+    .go { text-align: center; margin: 1.6rem 0 0.6rem 0; }
+    .pill { display: inline-block; background: #33244A; color: #F4ECF8; border: none; border-radius: 0.5rem; padding: 0.65rem 1.8rem; font-size: 1.15rem; cursor: pointer; margin: 0.2rem; text-align: center; white-space: nowrap; }
+    .pill:hover { background: #3A1466; }
+    .pill.primary:hover { background: #C488E0; }
+    .pill.small { padding: 0.45rem 0.9rem; font-size: 1rem; border-radius: 0.4rem; }
+    .pill.dis { opacity: 0.4; cursor: default; }
+    .pill.primary { background: #B070D0; color: #180030; }
+
+    .res { margin-top: 0.4rem; }
+    .res .ok { color: #6FD99B; }
+    .res .err { color: #FF9A90; }
+    .res .warn { color: #F2C062; }
+    .res li { margin: 0.25rem 0; font-size: 1.05rem; }
+    .res ul { margin: 0.3rem 0 0.3rem 1.2rem; padding: 0; }
+    .after { margin-top: 0.6rem; font-size: 1.05rem; }
+    .after .link { margin-right: 1rem; }
+
+    /* lists */
+    .list { margin-top: 0.5rem; max-height: 22rem; overflow-y: auto; border: 1px solid #33244A; border-radius: 0.3rem; }
+    .row { display: flex; align-items: center; padding: 0.35rem 0.5rem; border-bottom: 1px solid #21182D; font-size: 1.02rem; }
+    .row:last-child { border-bottom: none; }
+    .row.off { opacity: 0.45; }
+    .dot { width: 0.7rem; height: 0.7rem; border-radius: 0.35rem; flex: none; margin-right: 0.5rem; }
+    .code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #F4ECF8; }
+    .tc { color: #B9A7CB; font-size: 0.92rem; white-space: nowrap; margin-left: 0.5rem; }
+    .note { color: #B9A7CB; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tag { font-size: 0.85rem; padding: 0.05rem 0.4rem; border-radius: 0.25rem; background: #33244A; margin-right: 0.5rem; flex: none; min-width: 3rem; text-align: center; }
+    .tag.ok, .tag.new { background: #0F2A1C; color: #6FD99B; }
+    .tag.differs, .tag.needs-tag, .tag.flag { background: #33250C; color: #F2C062; }
+    .tag.loc { background: #2A2433; color: #E6E6E6; }
+    .tag.dup, .tag.bad-code, .tag.num-taken, .tag.skip { background: #3B1218; color: #FF9A90; }
+    .row input.tagin { width: 5.5rem; flex: none; margin-right: 0.5rem; font-size: 1rem; }
+    .row input[type=checkbox] { margin-right: 0.4rem; }
+    .chip { display: inline-block; border: 1px solid #7A62A0; border-radius: 0.3rem; padding: 0.25rem 0.55rem; margin: 0.15rem; color: #F4ECF8; font-size: 1.05rem; }
+    .chip.fixed { border-color: #B070D0; color: #B070D0; }
+
+    /* view-all modal */
+    .modal { position: absolute; top: 4.6rem; left: 0.6rem; right: 0.6rem; bottom: 3rem; background: #1C1129; border: 1px solid #7A62A0; z-index: 30;
+             display: flex; flex-direction: column; }
+    .modal .mh { display: flex; align-items: center; padding: 0.7rem 0.9rem; background: #271A38; }
+    .modal .mh span { flex: 1; font-size: 1.15rem; }
+    .modal .mb { flex: 1; overflow-y: auto; padding: 0.4rem 0.6rem; }
+
+    /* footer */
+    .foot { flex: none; height: 2.4rem; background: #B070D0; display: flex; align-items: center; padding: 0 1rem; }
+    .brand img { width: 1.6rem; height: 1.6rem; margin-right: 0.5rem; }
+    .brand { flex: 1; display: flex; align-items: center; color: #180030; font-weight: 900; letter-spacing: 0.25rem; font-size: 1.2rem; }
+    .zoom { color: #180030; font-size: 1.05rem; display: flex; align-items: center; }
+    .zoom div { background: transparent; border: none; color: #180030; font-size: 1.35rem; cursor: pointer; padding: 0 0.45rem; font-weight: bold; }
+    #status { color: #BFA6D6; font-size: 0.98rem; margin: 0.8rem 0 0 0; min-height: 1.2rem; }
+    #log { height: 18rem; font-family: Menlo, monospace; font-size: 0.92rem; }
+    /* colour swatches (stand in for every colour dropdown) */
+    .swatches { display: flex; flex-wrap: wrap; align-items: center; }
+    .sw { width: 1.45rem; height: 1.45rem; border-radius: 0.8rem; margin: 0.12rem 0.22rem 0.12rem 0; border: 2px solid #120A1C; cursor: pointer; flex: none;
+          box-sizing: border-box; text-align: center; line-height: 1.15rem; font-size: 0.85rem; color: #B9A7CB; }
+    .sw.none { background: transparent; border: 1px dashed #7A62A0; }
+    .sw.on { border: 2px solid #FFFFFF; }
+    .sw.none.on { border: 2px solid #FFFFFF; color: #FFFFFF; }
+    .swname { color: #B9A7CB; font-size: 0.95rem; margin-left: 0.3rem; }
+    .frow > label.chk:first-child { display: flex; justify-content: flex-end; color: #E6DAF0; }
+    .stepn { display: inline-block; background: #B070D0; color: #180030; border-radius: 0.9rem; width: 1.5rem; height: 1.5rem; line-height: 1.5rem; text-align: center;
+             font-weight: bold; margin-right: 0.6rem; }
+    .qrow { padding: 0.4rem 0.5rem; border-bottom: 1px solid #21182D; }
+    .qrow:last-child { border-bottom: none; }
+    .qrow.off { opacity: 0.45; }
+    .qrow .l1 { display: flex; align-items: center; font-size: 1.02rem; }
+    .qrow input.tagin { width: 5.5rem; flex: none; margin-right: 0.5rem; font-size: 1rem; }
+    .qrow input.notein { width: 100%; font-size: 0.98rem; margin-top: 0.25rem; box-sizing: border-box; }
+    .qrow input[type=checkbox] { margin-right: 0.4rem; }
+    .kdot { width: 0.8rem; height: 0.8rem; border-radius: 0.4rem; margin-left: 0.3rem; flex: none; }
+    /* PNG position preview: a 16:9 frame with the text block where it will land */
+    .prev { position: relative; background: #05030A; border: 1px solid #7A62A0; margin: 0.6rem auto 0.3rem auto; height: 12rem; max-width: 26rem; overflow: hidden; }
+    .prev .blk { position: absolute; background: #F4ECF8; border-radius: 1px; }
+    .prev .blk.sub { background: #BFA6D6; }
+    .prev .safe { position: absolute; left: 5%; top: 5%; right: 5%; bottom: 5%; border: 1px dotted #33244A; }
+    .nudge { width: 2rem; height: 2rem; border-radius: 0.4rem; margin-right: 0.3rem; margin-left: 0; line-height: 1.9rem; }
+    .sep { color: #7A62A0; margin: 0 0.4rem; }
+    .link.on { color: #FFFFFF; border-bottom: 1px solid #B070D0; }
+    /* last, and with the id, so it beats every display rule above (.modal is display:flex) */
+    #app .hidden { display: none; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <div role="button" class="burger" id="menuBtn" title="menu"><div></div><div></div><div></div></div>
+    <div class="ttl"><div id="pgTitle">shot list</div><div id="pgSub">every shot marker in the sequence</div></div>
+    <div id="pgSection">SHOTS</div>
+  </div>
+
+  <div id="scrim" class="scrim hidden"></div>
+  <div id="menu" class="menu hidden">
+    <div class="mhead">SHOTS</div>
+    <span class="mitem" data-go="newcodes">add shots</span>
+    <span class="mitem" data-go="overlays">PNG overlays</span>
+    <span class="mitem" data-go="shots">shot list</span>
+    <span class="mitem" data-go="captions">export captions</span>
+    <div class="mline"></div>
+    <div class="mhead">MARKER TOOLS</div>
+    <span class="mitem" data-go="colours">marker colours</span>
+    <span class="mitem" data-go="tidy">code-only names</span>
+    <span class="mitem" data-go="add">add text</span>
+    <span class="mitem" data-go="case">change case</span>
+    <span class="mitem" data-go="replace">replace text</span>
+    <span class="mitem" data-go="substitute">substitute text</span>
+    <span class="mitem" data-go="multifind">multi-find</span>
+    <span class="mitem" data-go="turnover">turnover prep</span>
+    <div class="mline"></div>
+    <div class="mhead">SETTINGS</div>
+    <span class="mitem" data-go="shotid">shot codes</span>
+    <span class="mitem" data-go="rules" id="mRules">scene rules</span>
+    <div class="mline"></div>
+    <div class="mhead">HELP</div>
+    <span class="mitem" data-go="log">log</span>
+    <span class="mitem" data-go="about">about</span>
+  </div>
+
+  <div id="modal" class="modal hidden">
+    <div class="mh"><span id="modalTitle">markers</span><div role="button" class="icon" id="modalClose" title="close">✕</div></div>
+    <div class="mb" id="modalBody"></div>
+  </div>
+
+  <div id="body">
+    <!-- the target: Premiere panels cannot take a dropped sequence, so the active sequence is the target -->
+    <div id="target">
+      <div class="tlabel"><span class="req">*</span><span>active SEQUENCE</span><span class="grow"></span><span class="link" id="viewAll">view all</span></div>
+      <div class="drop"><div id="seqName">checking…</div><div id="seqMeta"></div></div>
+      <div class="dropicons"><div role="button" class="icon" id="btnRefresh" title="read the sequence again">↻</div></div>
+    </div>
+
+    <!-- ============ shot list -->
+    <div class="page" id="pg-shots" data-page="shots" data-title="shot list" data-sub="every shot marker in the sequence" data-sec="SHOTS">
+      <div class="bar">OPTIONS</div>
+      <div class="frow"><label for="selSource">read codes from</label><div class="ctl"><select id="selSource">
+        <option value="markers">sequence markers</option><option value="both">markers + clip names</option><option value="clips">clip names only</option></select></div></div>
+      <div class="frow"><label for="selTarget">cut is on</label><div class="ctl"><select id="selTarget"></select><span class="link" id="btnAuto">auto-pick</span></div></div>
+      <div class="frow"><label></label><div class="ctl"><label class="chk"><input id="chkRange" type="checkbox">only between In and Out</label></div></div>
+      <div class="go"><div role="button" class="pill primary" id="btnScan">scan</div></div>
+      <div class="hint">CHECK means: a code on two shots, or another episode's code. LOCATOR means the shot has a locator but no spanner, so its length is the clip under the locator. Nothing is blocked.</div>
+      <div id="plan" class="list hidden"></div>
+    </div>
+
+    <!-- ============ add shots: code + spanner + locator + PNG in one go -->
+    <div class="page" id="pg-newcodes" data-page="newcodes" data-title="add shots" data-sub="shot code, markers and PNG in one go" data-sec="SHOTS">
+      <div class="bar"><span class="stepn">1</span>PICK THE SHOTS</div>
+      <div style="text-align:center">
+        <div role="button" class="pill small" id="btnFromHere">clip at playhead</div>
+        <div role="button" class="pill small" id="btnFromSel">selected clips</div>
+        <div role="button" class="pill small" id="btnFromRange">In–Out</div>
+        <div role="button" class="pill small" id="btnFromMarkers">markers with no code</div>
+        <div role="button" class="pill small" id="btnFromCsv">CSV / TSV…</div>
+      </div>
+      <div class="hint" style="text-align:center"><span id="cutInfo"></span> <span class="link goto" data-goto="shots">change</span></div>
+      <div class="tlabel" style="margin-top:0.9rem"><span>queue</span><span class="grow"></span><span class="link" id="btnNumber" style="margin-right:1rem">renumber</span><span class="link" id="btnClear">clear</span></div>
+      <div id="prop" class="list"><div class="hint" style="padding:0.5rem">Nothing queued. Park on a shot and press "clip at playhead".</div></div>
+      <div class="hint" id="numInfo"></div>
+      <div class="bar"><span class="stepn">2</span>MAKE</div>
+      <div class="frow"><label class="chk"><input id="mkSpan" type="checkbox">spanner</label><div class="ctl"><select id="colSpan" class="colorsel" data-nochange="Premiere's default"></select></div></div>
+      <div class="frow"><label>spanner if #inhouse</label><div class="ctl"><select id="colInh" class="colorsel" data-nochange="Premiere's default"></select></div></div>
+      <div class="frow"><label class="chk"><input id="mkLoc" type="checkbox">locator</label><div class="ctl"><select id="colLoc" class="colorsel" data-nochange="Premiere's default"></select></div></div>
+      <div class="frow"><label class="chk"><input id="mkPng" type="checkbox">PNG overlay</label><div class="ctl"><select id="pngTrackA" class="tracksel" style="min-width:5rem"></select><span class="link goto" data-goto="overlays" id="pngAt">position…</span></div></div>
+      <div class="frow" id="rowEp"><label for="numEp">episode<span class="req">*</span></label><div class="ctl"><input id="numEp" class="short" type="text" placeholder="101"></div></div>
+      <fieldset><legend>next shot id</legend><div class="samp"><span>next</span><span class="v" id="numSample">–</span></div></fieldset>
+      <div class="hint" style="text-align:center"><span class="link goto" data-goto="shotid">shot code settings…</span></div>
+      <div class="go"><div role="button" class="pill primary" id="btnCreate">add shots</div></div>
+    </div>
+
+    <!-- ============ PNG overlays: where they land, make, move -->
+    <div class="page" id="pg-overlays" data-page="overlays" data-title="PNG overlays" data-sub="shot ID images on a video track" data-sec="SHOTS">
+      <div class="bar">WHERE THEY LAND</div>
+      <div class="frow"><label for="pngTrack">video track</label><div class="ctl"><select id="pngTrack" class="tracksel" style="min-width:5rem"></select><span class="link" id="btnPngAuto">find it</span></div></div>
+      <div class="frow"><label>on screen</label><div class="ctl"><span>x</span><input id="pngX" class="short" type="text"><span>y</span><input id="pngY" class="short" type="text"></div></div>
+      <div class="frow"><label>nudge</label><div class="ctl">
+        <div role="button" class="icon nudge" data-nudge="-1,0" title="left">◀</div><div role="button" class="icon nudge" data-nudge="0,-1" title="up">▲</div><div role="button" class="icon nudge" data-nudge="0,1" title="down">▼</div><div role="button" class="icon nudge" data-nudge="1,0" title="right">▶</div>
+        <label class="chk"><input id="pngBig" type="checkbox">by 10</label></div></div>
+      <div class="frow"><label>corner</label><div class="ctl" style="flex-wrap:wrap"><span class="link" data-corner="tl">top left</span><span class="sep">·</span><span class="link" data-corner="tr">top right</span><span class="sep">·</span><span class="link" data-corner="bl">bottom left</span><span class="sep">·</span><span class="link" data-corner="br">bottom right</span></div></div>
+      <div class="prev" id="pngPrev"><div class="safe"></div><div class="blk" id="pngBlk1"></div><div class="blk sub" id="pngBlk2"></div></div>
+      <div class="hint" id="pngPrevInfo"></div>
+      <div class="bar">MAKE</div>
+      <div class="frow"><label for="pngScope">for</label><div class="ctl"><select id="pngScope"><option value="missing">shots with no PNG yet</option><option value="range">…only between In and Out</option></select></div></div>
+      <div class="hint" id="pngWhere"></div>
+      <div class="go"><div role="button" class="pill small" id="btnPngCheck">check</div><div role="button" class="pill primary" id="btnPngMake">make overlays</div></div>
+      <div id="pngPlan" class="list hidden"></div>
+      <div class="bar">MOVE ONES ALREADY IN</div>
+      <div class="frow"><label for="mvScope">which</label><div class="ctl"><select id="mvScope"><option value="selected">selected PNG clips</option><option value="range">between In and Out</option><option value="all">all on the track</option></select></div></div>
+      <div class="frow"><label>on screen by</label><div class="ctl"><span>x</span><input id="mvDx" class="short" type="text" value="0"><span>y</span><input id="mvDy" class="short" type="text" value="0"><div role="button" class="pill small" id="btnMvScreen">move</div></div></div>
+      <div class="frow"><label for="mvTrack">to video track</label><div class="ctl"><select id="mvTrack" class="tracksel" style="min-width:5rem"></select><div role="button" class="pill small" id="btnMvTrack">move</div></div></div>
+      <div class="frow"><label for="mvFrames">in time by (frames)</label><div class="ctl"><input id="mvFrames" class="short" type="text" value="0"><div role="button" class="pill small" id="btnMvTime">move</div></div></div>
+      <div class="hint">On screen: pixels, + is right / down (uses each clip's Motion position, the files are not touched). Frames: + is later.</div>
+      <div class="bar">FILES</div>
+      <div class="frow"><label for="pngBase">shot ID folder</label><div class="ctl"><input id="pngBase" type="text" placeholder="choose a folder"><span class="link" id="btnPngBase">choose…</span></div></div>
+      <div class="frow"><label for="pngBin">project bin</label><div class="ctl"><input id="pngBin" type="text"></div></div>
+      <div class="hint" id="pngFolderHint"></div>
+    </div>
+
+    <!-- ============ the bulk marker actions share one form layout -->
+    <div class="page" id="pg-colours" data-page="colours" data-title="marker colours" data-sub="locators and spanners, by kind" data-sec="MARKER TOOLS" data-verb="colour">
+      <div class="bar">OPTIONS</div>
+      <div class="frow"><label>locators</label><div class="ctl"><select class="colorsel f-locColor" data-nochange="leave"></select></div></div>
+      <div class="frow"><label>spanners</label><div class="ctl"><select class="colorsel f-spanColor" data-nochange="leave"></select></div></div>
+      <div class="frow"><label>spanners with #inhouse</label><div class="ctl"><select class="colorsel f-inhColor" data-nochange="leave"></select></div></div>
+      <div class="hint">Only markers that carry a shot code. A locator has no length; a spanner covers the shot. Markers without a shot code are left alone.</div>
+    </div>
+    <div class="page" id="pg-tidy" data-page="tidy" data-title="code-only names" data-sub="spanners: name = shot code, notes to comments" data-sec="MARKER TOOLS" data-verb="tidy">
+      <div class="bar">OPTIONS</div>
+      <div class="frow"><label>apply to</label><div class="ctl"><select class="colorsel f-color" data-all="all colors"></select></div></div>
+    </div>
+    <div class="page" id="pg-add" data-page="add" data-title="add text" data-sub="adds a prefix and/or suffix" data-sec="MARKER TOOLS" data-verb="add">
+      <div class="bar">OPTIONS</div>
+      <div class="frow"><label>in this field<span class="req">*</span></label><div class="ctl"><select class="fieldsel f-field"></select></div></div>
+      <div class="frow"><label>add a prefix</label><div class="ctl"><input type="text" class="f-prefix"></div></div>
+      <div class="frow"><label>and/or a suffix</label><div class="ctl"><input type="text" class="f-suffix"></div></div>
+      <div class="frow"><label>apply to</label><div class="ctl"><select class="colorsel f-color" data-all="all colors"></select></div></div>
+    </div>
+    <div class="page" id="pg-case" data-page="case" data-title="change case" data-sub="lowercase, UPPERCASE or Sentence case" data-sec="MARKER TOOLS" data-verb="change">
+      <div class="bar">OPTIONS</div>
+      <div class="frow"><label>in this field<span class="req">*</span></label><div class="ctl"><select class="fieldsel f-field"></select></div></div>
+      <div class="frow"><label>change the case to<span class="req">*</span></label><div class="ctl"><select class="f-to"><option value="">- select -</option><option value="lower">lowercase</option><option value="upper">UPPERCASE</option><option value="sentence">Sentence case</option></select></div></div>
+      <div class="frow"><label>apply to</label><div class="ctl"><select class="colorsel f-color" data-all="all colors"></select></div></div>
+    </div>
+    <div class="page" id="pg-replace" data-page="replace" data-title="replace text" data-sub="sets every value to new text" data-sec="MARKER TOOLS" data-verb="replace">
+      <div class="bar">OPTIONS</div>
+      <div class="frow"><label>in this field<span class="req">*</span></label><div class="ctl"><select class="fieldsel f-field"></select></div></div>
+      <div class="frow"><label>change every value to<span class="req">*</span></label><div class="ctl"><input type="text" class="f-value"></div></div>
+      <div class="hint">Shortcodes: <code>&lt;shot&gt;</code> shot id, <code>&lt;desc&gt;</code> description, <code>&lt;comment&gt;</code>, <code>&lt;name&gt;</code>, <code>&lt;color&gt;</code>. Example: <code>&lt;desc&gt; (tempID &lt;shot&gt;)</code></div>
+      <div class="frow"><label>apply to</label><div class="ctl"><select class="colorsel f-color" data-all="all colors"></select></div></div>
+    </div>
+    <div class="page" id="pg-substitute" data-page="substitute" data-title="substitute text" data-sub="changes every match of some text" data-sec="MARKER TOOLS" data-verb="substitute">
+      <div class="bar">OPTIONS</div>
+      <div class="frow"><label>in this field<span class="req">*</span></label><div class="ctl"><select class="fieldsel f-field"></select></div></div>
+      <div class="frow"><label>change this text<span class="req">*</span></label><div class="ctl"><input type="text" class="f-find" placeholder="case-sensitive"></div></div>
+      <div class="frow"><label>to this text</label><div class="ctl"><input type="text" class="f-to"></div></div>
+      <div class="frow"><label>apply to</label><div class="ctl"><select class="colorsel f-color" data-all="all colors"></select></div></div>
+    </div>
+    <div class="page" id="pg-multifind" data-page="multifind" data-title="multi-find" data-sub="compares markers against a list" data-sec="MARKER TOOLS" data-verb="update">
+      <div class="bar">FIND MARKERS</div>
+      <div class="tlabel"><span class="req">*</span>paste a return-delimited list of shot codes</div>
+      <textarea class="f-list" rows="6"></textarea>
+      <div class="hint" id="mfCount">total of 0</div>
+      <div class="bar">OPTIONS</div>
+      <div class="frow"><label>change colour to</label><div class="ctl"><select class="colorsel f-setColor" data-nochange="no change"></select></div></div>
+      <div class="frow"><label>add a tag</label><div class="ctl"><input type="text" class="f-addTag" placeholder="#turnover"></div></div>
+    </div>
+    <div class="page" id="pg-turnover" data-page="turnover" data-title="turnover prep" data-sub="creates vfx plate names" data-sec="MARKER TOOLS" data-verb="prep">
+      <div class="bar">OPTIONS</div>
+      <div class="frow"><label>add plate name suffix<span class="req">*</span></label><div class="ctl"><input type="text" class="f-suffix" placeholder="_BG01"></div></div>
+      <div class="frow"><label></label><div class="ctl"><label class="chk"><input type="checkbox" class="f-keepNotes">keep the notes</label></div></div>
+      <div class="frow"><label>apply to</label><div class="ctl"><select class="colorsel f-color" data-all="all colors"></select></div></div>
+      <div class="hint">Best run on a copy of the cut made for the pull.</div>
+    </div>
+
+    <!-- shared by the bulk marker actions: colour change, In-Out, sample, button, results -->
+    <div id="actShared" class="hidden">
+      <div class="bar">MARKERS</div>
+      <div class="frow" id="rowSetColor"><label>change colour to</label><div class="ctl"><select class="colorsel" id="actSetColor" data-nochange="no change"></select></div></div>
+      <div class="frow"><label></label><div class="ctl"><label class="chk"><input type="checkbox" id="actRange">only between In and Out</label></div></div>
+      <fieldset><legend>sample results</legend>
+        <div class="samp"><span>before</span><span class="v" id="sampBefore">–</span></div>
+        <div class="samp"><span>after</span><span class="v" id="sampAfter">–</span></div>
+        <div class="hint" id="sampCount"></div>
+      </fieldset>
+      <div class="go"><div role="button" class="pill primary" id="btnAct">run</div></div>
+    </div>
+
+    <!-- ============ captions -->
+    <div class="page" id="pg-captions" data-page="captions" data-title="export captions" data-sub="shot codes as an .srt caption file" data-sec="SHOTS">
+      <div class="bar">OPTIONS</div>
+      <div class="frow"><label>uses</label><div class="ctl"><span class="link goto" data-goto="shots">shot list settings</span></div></div>
+      <div class="hint">Writes ShotCodes_&lt;sequence&gt;.srt to the Desktop, or to the folder set under shot codes › FILES. In Premiere: File › Import, New caption track (Format Subtitle, Start Point = Timeline start), then select all captions and set top-left + style in Essential Graphics.</div>
+      <div class="go"><div role="button" class="pill primary" id="btnSrt">export</div></div>
+    </div>
+
+    <!-- ============ settings -->
+    <div class="page" id="pg-shotid" data-page="shotid" data-title="shot codes" data-sub="how shot codes are built and numbered" data-sec="SETTINGS">
+      <div class="bar">NAMING CONVENTION</div>
+      <div style="text-align:center" id="fmtChips"></div>
+      <fieldset><legend>breakdown</legend><div class="samp"><span>example</span><span class="v" id="idSample">SHOW_010_0010</span></div></fieldset>
+      <div class="frow"><label for="fmtPrefix">project code<span class="req">*</span></label><div class="ctl"><input id="fmtPrefix" class="short" type="text" placeholder="SHOW"></div></div>
+      <div class="frow"><label></label><div class="ctl"><label class="chk"><input id="fmtEp" type="checkbox">add an episode</label></div></div>
+      <div class="frow"><label></label><div class="ctl"><label class="chk"><input id="fmtTag" type="checkbox">add a middle part</label></div></div>
+      <div class="frow" id="rowTagLabel"><label for="fmtTagLabel">the middle part is the</label><div class="ctl"><input id="fmtTagLabel" class="short" type="text" placeholder="scene"></div></div>
+      <div class="frow" id="rowDefTag"><label for="defTag" id="lblDefTag">scene when nothing else gives one</label><div class="ctl"><input id="defTag" class="short" type="text" placeholder="none"></div></div>
+      <div class="frow" id="rowNeighbour"><label></label><div class="ctl"><label class="chk"><input id="tagNeighbour" type="checkbox"><span id="lblNeighbour">use the scene of the shot before it</span></label></div></div>
+      <div class="hint">The project code starts every shot code. The middle part can be a scene, a sequence, a reel, a camera: name it the way your show does. It is typed per shot, read from the clip name by the <span class="link goto" data-goto="rules">rules</span>, or taken from the shot before.</div>
+      <div class="bar">NEW NUMBERS</div>
+      <div class="frow"><label for="numMode">a new shot gets</label><div class="ctl"><select id="numMode"><option value="slot">a number between its neighbours</option><option value="append">the next number after the highest</option></select></div></div>
+      <div class="hint" id="numModeHint">Between neighbours: one new shot between …060 and …070 becomes …065, two become …063 and …067. After the last shot the run carries on by the increment.</div>
+      <div class="frow"><label for="numStep">increment by</label><div class="ctl"><input id="numStep" class="short" type="text"></div></div>
+      <div class="frow"><label for="numStart">first number</label><div class="ctl"><input id="numStart" class="short" type="text"></div></div>
+      <div class="frow"><label for="numPad">pad shot number to</label><div class="ctl"><input id="numPad" class="short" type="text"></div></div>
+      <div class="frow" id="rowScope"><label></label><div class="ctl"><label class="chk"><input id="chkScope" type="checkbox"><span id="lblScope">one count for all shots</span></label></div></div>
+      <div id="appendOpts">
+      <div class="frow"><label></label><div class="ctl"><label class="chk"><input id="chkCont" type="checkbox">continue after the highest number</label></div></div>
+      </div>
+      <div class="bar">TAKEN CODES</div>
+      <div class="hint" id="usedInfo">Optional: a .txt/.csv/.tsv export from your tracking database (Flow, ShotGrid, ftrack, a spreadsheet) so codes used elsewhere are never reused.</div>
+      <div class="go"><div role="button" class="pill small" id="btnLoadUsed">load taken codes…</div></div>
+      <div class="bar">FILES</div>
+      <div class="frow"><label for="outDir">log and captions folder</label><div class="ctl"><input id="outDir" type="text" placeholder="Desktop"><span class="link" id="btnOutDir">choose…</span></div></div>
+      <div class="bar">SETTINGS FILE</div>
+      <div class="hint">Save this set-up to a file to hand it to the rest of the team, or load one you were sent.</div>
+      <div class="go"><div role="button" class="pill small" id="btnSaveCfg">save settings…</div><div role="button" class="pill small" id="btnLoadCfg">load settings…</div></div>
+    </div>
+    <div class="page" id="pg-rules" data-page="rules" data-title="scene rules" data-sub="the scene, read from the clip name" data-sec="SETTINGS">
+      <div class="bar">RULES</div>
+      <div class="hint">One per line: pattern matched against the clip / source name <code>=&gt;</code> TAG ($1 = first group). First match wins.</div>
+      <textarea id="rules" rows="18"></textarea>
+    </div>
+
+    <!-- ============ help -->
+    <div class="page" id="pg-log" data-page="log" data-title="log" data-sub="everything the panel did" data-sec="HELP">
+      <textarea id="log" readonly></textarea>
+      <div class="go"><div role="button" class="pill small" id="btnLog">save log…</div></div>
+      <div class="hint">Also written to ShotCodeOverlay_log.txt on the Desktop, or in the folder set under shot codes › FILES.</div>
+      <div id="driveBox">
+      <div class="bar">TESTING</div>
+      <input id="chkDrive" type="checkbox" class="hidden">
+      <div class="frow"><div class="ctl"><div role="button" class="pill small" id="btnDrive">remote control</div></div></div>
+      <div class="hint">Runs actions from a command file, writes only on ZZ_ sequences, off after a reload.</div>
+      <div class="hint" id="driveInfo" style="color:#6FD99B"></div>
+      </div>
+    </div>
+    <div class="page" id="pg-about" data-page="about" data-title="about" data-sub="Shot Code Overlay for Premiere Pro" data-sec="HELP">
+      <div class="bar">SHOT CODE OVERLAY <span id="ver"></span></div>
+      <div class="hint">Shot codes, markers and shot ID overlays for Premiere Pro. A shot is a spanner marker over it (Name = the shot code, Comments = hashtags and notes), a locator, and a PNG overlay with the code burned in.</div>
+      <div class="hint">Every action is one Edit › Undo in Premiere, and the panel's own undo link puts things back too.</div>
+      <div class="hint">A Purple Daddy tool.</div>
+    </div>
+
+    <!-- results, shared by every page -->
+    <div id="results" class="hidden">
+      <div class="bar">RESULTS</div>
+      <div class="res" id="resBody"></div>
+      <div class="after" id="resAfter"></div>
+    </div>
+    <div id="status"></div>
+    <textarea id="out" class="hidden" rows="6"></textarea>
+  </div>
+
+  <div class="foot"><span class="brand"><img src="icons/plugin-dark@2x.png" alt="">SHOT CODE</span><span class="zoom"><span id="zoomPct">100%</span><div role="button" id="zOut" title="smaller">−</div><div role="button" id="zIn" title="bigger">+</div></span></div>
+</div>
+  <script src="core.js"></script>
+  <script src="actions.js"></script>
+  <script src="font_russo.js"></script>
+  <script src="png.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

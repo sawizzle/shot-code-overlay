@@ -1,0 +1,12 @@
+.DS_Store
+__pycache__/
+*.pyc
+# release builds
+dist/
+# local only
+drive/
+research/
+tutorial/
+test/fixtures/real_sequences.js
+*.mov
+*.pdf

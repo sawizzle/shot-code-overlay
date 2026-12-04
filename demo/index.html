@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Shot Code Overlay: live demo</title>
+<style>
+  /* The real panel (left) running on a simulated Premiere timeline (right). The stage is 1920x1080 and is scaled to
+     fit the window; the walkthrough video and the pictures in the README are taken from this page. */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0C0614; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif; color: #F4ECF8; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #120A1C; }
+  .bg { position: absolute; inset: 0; background: radial-gradient(1200px 800px at 75% 15%, #2A1340 0%, #120A1C 60%); }
+  /* panel */
+  #frameWrap { position: absolute; left: 60px; top: 56px; width: 600px; height: 968px; border-radius: 14px; overflow: hidden;
+               box-shadow: 0 30px 80px rgba(0,0,0,0.55), 0 0 0 1px #33244A; background: #120A1C; }
+  #frameBar { height: 34px; background: #0C0614; color: #B9A7CB; font-size: 15px; display: flex; align-items: center; padding: 0 14px; letter-spacing: 0.02em; }
+  #frameBar .dot { width: 11px; height: 11px; border-radius: 50%; background: #33244A; margin-right: 7px; }
+  #frameBar span { margin-left: 10px; }
+  #panel { position: absolute; top: 34px; left: 0; width: 600px; height: 934px; border: 0; }
+  /* right column */
+  #right { position: absolute; left: 720px; top: 56px; width: 1140px; }
+  #head { height: 214px; overflow: hidden; }
+  #chip { display: inline-block; font-size: 18px; letter-spacing: 0.12em; color: #180030; background: #B070D0; border-radius: 999px; padding: 5px 16px; font-weight: 600; }
+  #title { font-size: 50px; font-weight: 700; margin: 14px 0 12px 0; line-height: 1.05; }
+  #bullets { font-size: 24px; line-height: 1.4; color: #E6DAF0; margin: 0; padding-left: 0; list-style: none; }
+  #bullets li { padding-left: 28px; position: relative; margin-bottom: 4px; }
+  #bullets li::before { content: ""; position: absolute; left: 4px; top: 13px; width: 10px; height: 10px; border-radius: 50%; background: #B070D0; }
+  #bullets code, .card code { font-family: "SF Mono", Menlo, monospace; font-size: 0.9em; color: #F0C0F0; background: #271A38; padding: 1px 8px; border-radius: 6px; }
+  /* program monitor */
+  #mon { position: absolute; left: 0; top: 228px; width: 800px; background: #0C0614; border: 1px solid #33244A; border-radius: 12px; overflow: hidden; }
+  .phead { height: 30px; display: flex; align-items: center; padding: 0 14px; font-size: 13px; letter-spacing: 0.12em; color: #B9A7CB; border-bottom: 1px solid #271A38; }
+  .phead b { margin-left: auto; color: #F4ECF8; font-weight: 500; letter-spacing: 0.04em; font-family: "SF Mono", Menlo, monospace; font-size: 14px; }
+  #viewer { position: relative; width: 800px; height: 450px; overflow: hidden; background: #1F2630; }
+  #slate { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: rgba(255,255,255,0.16); font-weight: 700; }
+  #slate .s1 { font-size: 92px; letter-spacing: 0.04em; line-height: 1; }
+  #slate .s2 { font-size: 24px; letter-spacing: 0.14em; margin-top: 14px; font-family: "SF Mono", Menlo, monospace; }
+  #ovImg { position: absolute; left: 0; top: 0; width: 800px; height: 450px; display: none; }
+  /* what is at the playhead */
+  #insp { position: absolute; left: 820px; top: 228px; width: 320px; height: 482px; background: #1C1129; border: 1px solid #33244A; border-radius: 12px; overflow: hidden; }
+  #inspBody { padding: 12px 14px; }
+  .mrow { display: flex; margin-bottom: 12px; }
+  .mrow .sw { width: 14px; height: 14px; border-radius: 4px; margin: 3px 10px 0 0; flex: none; }
+  .mrow .k { font-size: 11px; letter-spacing: 0.12em; color: #B9A7CB; }
+  .mrow .n { font-family: "SF Mono", Menlo, monospace; font-size: 15px; color: #F4ECF8; word-break: break-word; }
+  .mrow .c { font-size: 14px; color: #B9A7CB; margin-top: 2px; }
+  .none { color: #7A62A0; font-size: 15px; }
+  /* timeline */
+  #tl { position: absolute; left: 0; top: 724px; width: 1140px; height: 196px; background: #0C0614; border: 1px solid #33244A; border-radius: 12px; overflow: hidden; cursor: pointer; }
+  #lanes { position: absolute; left: 44px; right: 0; top: 30px; bottom: 0; overflow: hidden; }
+  .lname { position: absolute; left: 0; width: 44px; text-align: center; font-size: 11px; color: #7A62A0; letter-spacing: 0.06em; }
+  .lane { position: absolute; left: 0; right: 0; border-top: 1px solid #1C1129; }
+  .tick { position: absolute; top: 0; height: 18px; border-left: 1px solid #33244A; padding-left: 5px; font-size: 11px; color: #7A62A0; font-family: "SF Mono", Menlo, monospace; white-space: nowrap; }
+  .clip { position: absolute; top: 3px; bottom: 3px; border-radius: 4px; font-size: 11px; line-height: 1; padding: 0 6px; white-space: nowrap; overflow: hidden; box-sizing: border-box; display: flex; align-items: center; }
+  .clip.cut { background: #2C4A63; color: #CFE2F2; border: 1px solid #3F6788; }
+  .clip.cut.alt { background: #35506B; }
+  .clip.cut.sel { border: 2px solid #FFFFFF; }
+  .clip.ov { background: #6A3F8E; color: #F4ECF8; border: 1px solid #B070D0; font-family: "SF Mono", Menlo, monospace; font-size: 10px; }
+  .span { position: absolute; top: 4px; height: 16px; border-radius: 3px; font-size: 10px; color: #180030; font-weight: 600; padding: 0 5px; white-space: nowrap; overflow: hidden; box-sizing: border-box; line-height: 16px; font-family: "SF Mono", Menlo, monospace; }
+  .pin { position: absolute; top: 22px; width: 9px; height: 9px; transform: translateX(-4px) rotate(45deg); border-radius: 2px; }
+  #ph { position: absolute; top: 0; bottom: 0; width: 2px; background: #FF5A5A; z-index: 5; pointer-events: none; }
+  #ph::before { content: ""; position: absolute; left: -6px; top: 0; border: 7px solid transparent; border-top-color: #FF5A5A; }
+  #io { position: absolute; top: 0; height: 18px; background: rgba(176,112,208,0.22); border-left: 2px solid #B070D0; border-right: 2px solid #B070D0; box-sizing: border-box; pointer-events: none; display: none; }
+  /* caption */
+  #cap { position: absolute; left: 720px; width: 1088px; top: 936px; font-size: 25px; line-height: 1.36; color: #F4ECF8;
+         background: rgba(12,6,20,0.86); border-left: 5px solid #B070D0; border-radius: 10px; padding: 12px 22px; }
+  #cap:empty { display: none; }
+  /* highlight + cursor */
+  #ring { position: absolute; border: 4px solid #F0C0F0; border-radius: 10px; box-shadow: 0 0 26px rgba(240,192,240,0.75); display: none; z-index: 30; pointer-events: none; }
+  #cursor { position: absolute; width: 38px; height: 38px; display: none; z-index: 31; pointer-events: none; }
+  /* full cards */
+  #card { position: absolute; inset: 0; display: none; z-index: 50; background: radial-gradient(1400px 900px at 50% 30%, #2A1340 0%, #120A1C 65%); }
+  .card { position: absolute; left: 180px; right: 180px; top: 140px; }
+  .card .k { font-size: 24px; letter-spacing: 0.16em; color: #B070D0; font-weight: 600; }
+  .card h1 { font-size: 92px; margin: 20px 0 26px 0; line-height: 1.02; }
+  .card h2 { font-size: 64px; margin: 18px 0 30px 0; }
+  .card p, .card li { font-size: 34px; line-height: 1.5; color: #E6DAF0; }
+  .card ol, .card ul { padding-left: 50px; margin: 0; }
+  .card li { margin-bottom: 12px; padding-left: 8px; }
+  .card .badge { display: flex; align-items: center; gap: 22px; }
+  .card .badge img { width: 110px; height: 110px; border-radius: 22px; }
+  .card .row { display: flex; gap: 36px; margin-top: 30px; }
+  .card .box { flex: 1; background: #1C1129; border: 1px solid #33244A; border-radius: 16px; padding: 26px 30px; }
+  .card .box .t { font-size: 21px; letter-spacing: 0.12em; color: #B9A7CB; margin-bottom: 12px; }
+  .card .box .v { font-family: "SF Mono", Menlo, monospace; font-size: 34px; color: #F0C0F0; }
+  .card .box .d { font-size: 25px; color: #B9A7CB; margin-top: 10px; line-height: 1.35; }
+  .card .menu { font-size: 32px; color: #F4ECF8; background: #1C1129; border: 1px solid #33244A; border-radius: 12px; padding: 14px 24px; display: inline-block; margin: 8px 0; }
+  #cardCap { position: absolute; left: 180px; right: 180px; bottom: 64px; font-size: 28px; line-height: 1.4; color: #F4ECF8;
+         background: rgba(12,6,20,0.82); border-left: 5px solid #B070D0; border-radius: 10px; padding: 16px 26px; }
+  #cardCap:empty { display: none; }
+  #brand { position: absolute; left: 60px; bottom: 16px; font-size: 15px; color: #7A62A0; letter-spacing: 0.1em; display: flex; align-items: center; gap: 10px; z-index: 60; }
+  #brand img { width: 22px; height: 22px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<div id="stage">
+<div class="bg"></div>
+<div id="frameWrap">
+  <div id="frameBar"><div class="dot"></div><div class="dot"></div><div class="dot"></div><span>Window › UXP Plugins › Shot Code Overlay</span></div>
+  <iframe id="panel" src="panel.html"></iframe>
+</div>
+<div id="right">
+  <div id="head"><div id="chip">LIVE DEMO</div><div id="title">Shot Code Overlay</div>
+    <ul id="bullets"><li>The real panel, running on a simulated timeline</li><li>Click the timeline to park the playhead, then press <code>clip at playhead</code></li><li>Shift-click clips on V1 to select them</li></ul></div>
+  <div id="mon"><div class="phead"><span>PROGRAM · <span id="seqLabel"></span></span><b id="tcNow"></b></div>
+    <div id="viewer"><div id="slate"><div class="s1" id="slate1"></div><div class="s2" id="slate2"></div></div><img id="ovImg" alt=""></div></div>
+  <div id="insp"><div class="phead"><span>AT THE PLAYHEAD</span></div><div id="inspBody"></div></div>
+  <div id="tl"><div class="phead"><span>TIMELINE</span><b id="tlInfo"></b></div>
+    <div class="lname" style="top:52px">MARK</div><div class="lname" style="top:98px">V3</div><div class="lname" style="top:129px">V2</div><div class="lname" style="top:160px">V1</div>
+    <div id="lanes"></div></div>
+</div>
+<div id="cap"></div>
+<div id="ring"></div>
+<svg id="cursor" viewBox="0 0 24 24"><path d="M4 2 L4 20 L9 15 L12.5 22 L15.5 20.5 L12 13.8 L19 13.8 Z" fill="#FFFFFF" stroke="#180030" stroke-width="1.4" stroke-linejoin="round"/></svg>
+<div id="card"><div class="card" id="cardBody"></div><div id="cardCap"></div></div>
+<div id="brand"><img src="../icons/plugin-dark@2x.png" alt=""><span id="brandText">SHOT CODE OVERLAY</span></div>
+</div>
+<script>
+const F = () => document.getElementById("panel");
+const W = () => F().contentWindow;
+const D = () => F().contentDocument;
+const $s = (id) => document.getElementById(id);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Premiere's marker colours, by index
+const COLORS = ["#6FD99B", "#FF6B6B", "#B070D0", "#F29A4A", "#F2D15A", "#F4F4F4", "#5B9BF2", "#5CD6D6"];
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const WIN = 34;                      // seconds of timeline on screen
+const LANES_W = 1140 - 44;
+let viewStart = 0, drawn = "", pngCache = {};
+
+function fit() { const k = Math.min(window.innerWidth / 1920, window.innerHeight / 1080); $s("stage").style.transform = "scale(" + k + ")"; }
+window.addEventListener("resize", fit); fit();
+
+function tcOf(sec) { const w = W(); return w.ShotCore.formatTC(sec, w.__fps, 3600 * 1.001); }
+function total() { return Math.max.apply(null, W().__tracks[0].map((c) => c.c.end)); }
+
+// the picture for an overlay clip: the file the panel wrote, else rendered here with the panel's own renderer
+function overlayUrl(clip, sub) {
+  const w = W(), path = clip.c.item && clip.c.item.mediaPath;
+  const key = path + "|" + sub;
+  if (pngCache[key]) return pngCache[key];
+  let bytes = path && w.__files[path];
+  if (!bytes) bytes = w.ShotPng.render({ code: clip.c.name.replace(/\.png$/i, ""), sub });
+  return (pngCache[key] = URL.createObjectURL(new Blob([bytes], { type: "image/png" })));
+}
+
+function draw(force) {
+  let w; try { w = W(); if (!w.__tracks || !w.ShotCore || !w.ShotPng) return; } catch (e) { return; }
+  const st = w.__state, t = st.player, end = total();
+  // keep the playhead in view
+  if (t < viewStart + 2 || t > viewStart + WIN - 4) viewStart = Math.max(0, Math.min(end - WIN + 2, t - WIN * 0.35));
+  const key = JSON.stringify([t, viewStart, st.inPoint, st.outPoint, st.selection.map((x) => (typeof x === "number" ? x : -1)), w.__store.map((m) => [m.name, m.start, m.duration, m.color]),
+    w.__tracks.map((tr) => tr.map((c) => [c.c.name, c.c.start, c.c.end, c.c.pos.x, c.c.pos.y]))]);
+  if (!force && key === drawn) return;
+  drawn = key;
+  const X = (sec) => (sec - viewStart) * LANES_W / WIN;
+  const vis = (a, b) => b > viewStart && a < viewStart + WIN;
+  const h = [];
+  for (let s = Math.ceil(viewStart / 5) * 5; s < viewStart + WIN; s += 5) h.push('<div class="tick" style="left:' + X(s) + 'px">' + tcOf(s).slice(3, 8) + "</div>");
+  if (st.inPoint !== null && st.outPoint !== null) h.push('<div id="io" style="display:block;left:' + X(st.inPoint) + "px;width:" + (X(st.outPoint) - X(st.inPoint)) + 'px"></div>');
+  // marker lane
+  h.push('<div class="lane" style="top:20px;height:44px">');
+  for (const m of w.__store) {
+    if (m.duration > 0) { if (vis(m.start, m.start + m.duration)) h.push('<div class="span" style="left:' + X(m.start) + "px;width:" + Math.max(6, X(m.start + m.duration) - X(m.start) - 2) + "px;background:" + COLORS[m.color || 0] + '">' + esc(m.name || "no code") + "</div>"); }
+    else if (vis(m.start, m.start + 0.1)) h.push('<div class="pin" style="left:' + X(m.start) + "px;background:" + COLORS[m.color || 0] + '"></div>');
+  }
+  h.push("</div>");
+  // V3, V2, V1
+  const tops = [128, 97, 66], hs = [34, 30, 30];
+  for (let v = 2; v >= 0; v--) {
+    h.push('<div class="lane" style="top:' + tops[v] + "px;height:" + hs[v] + 'px">');
+    w.__tracks[v].forEach((c) => {
+      if (!vis(c.c.start, c.c.end)) return;
+      const isOv = /\.png$/i.test(c.c.name), idx = w.__clips.indexOf(c);
+      const sel = st.selection.some((x) => x === idx || x === c);
+      h.push('<div class="clip ' + (isOv ? "ov" : "cut" + (Number(c.c.scene) % 2 ? " alt" : "")) + (sel ? " sel" : "") + '" data-i="' + idx + '" style="left:' + X(c.c.start) + "px;width:" + Math.max(4, X(c.c.end) - X(c.c.start) - 1) + 'px">' + esc(isOv ? c.c.name.replace(/\.png$/i, "") : c.c.name.replace(/_.*$/, "")) + "</div>");
+    });
+    h.push("</div>");
+  }
+  h.push('<div id="ph" style="left:' + (X(t) - 1) + 'px"></div>');
+  $s("lanes").innerHTML = h.join("");
+  // program monitor
+  const cut = w.__tracks[0].find((c) => t >= c.c.start - 1e-4 && t < c.c.end - 1e-4);
+  $s("seqLabel").textContent = D().getElementById("seqName").textContent;
+  $s("tcNow").textContent = tcOf(t);
+  $s("tlInfo").textContent = w.__store.filter((m) => m.duration > 0 && m.name).length + " shots · " + w.__tracks[2].length + " overlays on V3";
+  if (cut) {
+    const hue = (w.__clips.indexOf(cut) * 47 + Number(cut.c.scene) * 23) % 360;
+    $s("viewer").style.background = "linear-gradient(135deg, hsl(" + hue + ",22%,36%) 0%, hsl(" + ((hue + 30) % 360) + ",26%,22%) 55%, hsl(" + ((hue + 60) % 360) + ",30%,11%) 100%)";
+    $s("slate1").textContent = "SCENE " + Number(cut.c.scene); $s("slate2").textContent = cut.c.name;
+  } else { $s("viewer").style.background = "#05030A"; $s("slate1").textContent = ""; $s("slate2").textContent = ""; }
+  const ov = w.__tracks[2].find((c) => t >= c.c.start - 1e-4 && t < c.c.end - 1e-4);
+  const img = $s("ovImg");
+  if (ov) {
+    img.src = overlayUrl(ov, cut ? cut.c.name.toUpperCase() : "");
+    img.style.display = "block";
+    img.style.transform = "translate(" + ((ov.c.pos.x - 0.5) * 800) + "px," + ((ov.c.pos.y - 0.5) * 450) + "px)";
+  } else img.style.display = "none";
+  // markers at the playhead
+  const here = w.__store.filter((m) => (m.duration > 0 ? t >= m.start - 1e-4 && t < m.start + m.duration - 1e-4 : cut && m.start >= cut.c.start - 1e-4 && m.start < cut.c.end - 1e-4)).sort((a, b) => b.duration - a.duration);
+  $s("inspBody").innerHTML = here.length ? here.map((m) => '<div class="mrow"><span class="sw" style="background:' + COLORS[m.color || 0] + '"></span><div><div class="k">' + (m.duration > 0 ? "SPANNER" : "LOCATOR") + '</div><div class="n">' + esc(m.name || "(no name)") + '</div><div class="c">' + esc(m.comments || "") + "</div></div></div>").join("")
+    + (ov ? '<div class="mrow"><span class="sw" style="background:#6A3F8E;border:1px solid #B070D0"></span><div><div class="k">PNG OVERLAY · V3</div><div class="n">' + esc(ov.c.name) + "</div></div></div>" : "")
+    : '<div class="none">No shot here yet.</div>';
+}
+setInterval(draw, 200);
+
+// click = park the playhead; shift-click a V1 clip = select it
+$s("lanes").addEventListener("click", (e) => {
+  const w = W(), r = $s("lanes").getBoundingClientRect(), k = r.width / LANES_W;
+  const clip = e.target.closest ? e.target.closest(".clip.cut") : null;
+  if (e.shiftKey && clip) {
+    const i = Number(clip.getAttribute("data-i")), at = w.__state.selection.indexOf(i);
+    if (at >= 0) w.__state.selection.splice(at, 1); else w.__state.selection.push(i);
+  } else {
+    const sec = viewStart + (e.clientX - r.left) / k * WIN / LANES_W;
+    w.__state.player = Math.max(0, Math.round(sec * w.__fps) / w.__fps);
+    try { w.ShotCodePanel.refreshSeq(); } catch (x) { /* panel still loading */ }
+  }
+  draw(true);
+});
+
+// helpers for the scripted walkthrough (demo/walkthrough/)
+window.T = {
+  async ready() {
+    for (let i = 0; i < 100; i++) { try { if (W().ShotCodePanel && D().getElementById("seqName").textContent === "SHOW_R2_v014") break; } catch (e) {} await wait(100); }
+    for (let i = 0; i < 8 && D().getElementById("zoomPct").textContent !== "125%"; i++) {
+      D().getElementById(parseInt(D().getElementById("zoomPct").textContent) > 125 ? "zOut" : "zIn").click(); await wait(150);
+    }
+    await wait(300); draw(true);
+    return D().getElementById("seqName").textContent;
+  },
+  brand(t) { $s("brandText").textContent = t; },
+  step(n, title, bullets) {
+    $s("chip").textContent = n; $s("title").innerHTML = title;
+    $s("bullets").innerHTML = (bullets || []).map((b) => "<li>" + b + "</li>").join("");
+  },
+  cap(t) { $s("cap").innerHTML = t || ""; $s("cardCap").innerHTML = t || ""; },
+  card(html) { if (html) { $s("cardBody").innerHTML = html; $s("card").style.display = "block"; } else $s("card").style.display = "none"; },
+  el(q) { const d = D(); return /[#.\[:\s]/.test(q) ? d.querySelector(q) : d.getElementById(q); },
+  hl(q, pad) {
+    if (!q) { $s("ring").style.display = "none"; $s("cursor").style.display = "none"; return; }
+    const e = T.el(q); if (!e) throw new Error("no element " + q);
+    e.scrollIntoView({ block: "nearest" });
+    const r = e.getBoundingClientRect(), f = { left: 60, top: 56 + 34 }, p = pad === undefined ? 6 : pad;
+    Object.assign($s("ring").style, { display: "block", left: (f.left + r.left - p) + "px", top: (f.top + r.top - p) + "px", width: (r.width + 2 * p - 8) + "px", height: (r.height + 2 * p - 8) + "px" });
+    Object.assign($s("cursor").style, { display: "block", left: (f.left + r.left + Math.min(r.width * 0.6, r.width - 12)) + "px", top: (f.top + r.top + r.height * 0.55) + "px" });
+  },
+  ring(q, pad) { T.hl(q, pad); $s("cursor").style.display = "none"; },
+  // one ring around everything from element a to element b, the full width of the panel
+  ring2(a, b, pad) {
+    const ea = T.el(a), eb = T.el(b); ea.scrollIntoView({ block: "center" });
+    const ra = ea.getBoundingClientRect(), rb = eb.getBoundingClientRect(), f = { left: 60, top: 56 + 34 }, p = pad === undefined ? 6 : pad;
+    const top = Math.min(ra.top, rb.top), bottom = Math.max(ra.bottom, rb.bottom);
+    Object.assign($s("ring").style, { display: "block", left: (f.left + 14 - p) + "px", top: (f.top + top - p) + "px", width: (600 - 28 + 2 * p - 8) + "px", height: (bottom - top + 2 * p - 8) + "px" });
+    $s("cursor").style.display = "none";
+  },
+  // a ring around something on the right-hand side (the monitor, the timeline…)
+  spot(id, pad) {
+    const e = $s(id), p = pad === undefined ? 4 : pad;
+    let x = e.offsetLeft, y = e.offsetTop, n = e.offsetParent;
+    while (n && n.id !== "stage") { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
+    Object.assign($s("ring").style, { display: "block", left: (x - p) + "px", top: (y - p) + "px", width: (e.offsetWidth + 2 * p - 8) + "px", height: (e.offsetHeight + 2 * p - 8) + "px" });
+    $s("cursor").style.display = "none";
+  },
+  async click(q, ms) { T.el(q).click(); await wait(ms || 600); draw(true); },
+  async go(page) { await T.click("#menuBtn", 250); await T.click('.mitem[data-go="' + page + '"]', 450); D().getElementById("body").scrollTop = 0; },
+  fill(q, v) { const x = T.el(q); if (x.type === "checkbox") x.checked = !!v; else x.value = v; x.dispatchEvent(new Event("input")); x.dispatchEvent(new Event("change")); },
+  scroll(q) { const e = T.el(q); e.scrollIntoView({ block: "center" }); },
+  top() { D().getElementById("body").scrollTop = 0; },
+  // park the playhead `frames` into clip number i of the cut
+  async park(i, frames) { const w = W(), c = w.__clips[i]; w.__state.player = c.c.start + (frames === undefined ? 12 : frames) / w.__fps; await w.ShotCodePanel.refreshSeq(); await wait(200); draw(true); },
+  view(sec) { viewStart = sec; draw(true); },
+  async until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < (ms || 30000)) { try { if (fn()) return true; } catch (e) {} await wait(200); } return false; },
+  link: async (text, ms) => { const l = Array.from(D().querySelectorAll("#resAfter .link")).find((x) => x.textContent === text); if (l) { l.click(); await wait(ms || 700); draw(true); } },
+};
+</script>
+</body>
+</html>
