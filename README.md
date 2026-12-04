@@ -71,8 +71,9 @@ that sticks.
 
 ### 2. Add a whole pass at once
 
-Select clips on the timeline, mark an In and Out, or import a CSV / TSV breakdown, and queue them together. Timecodes in a
-breakdown file are read at the sequence's frame rate; write drop-frame timecode with a semicolon (`01:00:10;00`). New shots
+Select clips on the timeline, mark an In and Out, or import a CSV / TSV breakdown, and queue them together. The panel
+works at any frame rate and shows drop-frame timecode on a drop-frame sequence. Timecodes in a breakdown file are read
+at the sequence's frame rate; write drop-frame timecode with a semicolon (`01:00:10;00`). New shots
 share the gap between their neighbours evenly: two shots between `…0020` and `…0030` become `…0023` and `…0027`.
 
 Already marked up the cut with plain markers? **markers with no code** turns each spanning marker into a shot, names
@@ -83,7 +84,8 @@ it in place and keeps its notes.
 ### 3. Put the shot ID where you want it
 
 The **PNG overlays** page sets the video track, the corner and how far in the text sits, with a live preview.
-**check** lists every shot that has no overlay yet and **make overlays** fills them in. Overlays that are already in
+**check** lists every shot that has no overlay yet and **make overlays** fills them in. On a sequence that is not
+1920×1080 (UHD, 4K, vertical, square) the picture is drawn to the frame's shape and scaled to fill it. Overlays that are already in
 the cut can be moved on screen, to another track, or in time: all of them, the selected ones, or only those between
 In and Out.
 

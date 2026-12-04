@@ -54,16 +54,30 @@
   }
 
   function pad2(n) { return String(n).padStart(2, "0"); }
-  // Non-drop display timecode. offsetSec = sequence start timecode in seconds.
-  function formatTC(sec, fps, offsetSec) {
+  // Drop-frame timecode exists at 29.97, 59.94 and 119.88: two frame numbers per 30 (so 2, 4 or 8) are skipped at
+  // the start of every minute except each tenth, which keeps the timecode in step with the clock.
+  function dropPerMinute(fps) {
+    const base = Math.round(fps || 24);
+    return (base % 30 === 0 && Math.abs((fps || 24) - base) > 0.001) ? base / 15 : 0;
+  }
+  // Display timecode for a time in the sequence. offsetSec = sequence start timecode in seconds.
+  // dropFrame: the sequence shows drop-frame timecode (written hh;mm;ss;ff, as Premiere does); else non-drop.
+  function formatTC(sec, fps, offsetSec, dropFrame) {
     if (sec === null || sec === undefined || isNaN(sec)) return "";
     const base = Math.round(fps || 24) || 24;
-    const total = Math.round(((sec || 0) + (offsetSec || 0)) * (fps || 24));
+    let total = Math.round(((sec || 0) + (offsetSec || 0)) * (fps || 24));
+    const drop = dropFrame ? dropPerMinute(fps) : 0;
+    if (drop && total >= 0) {
+      const per10 = base * 600 - drop * 9, perMin = base * 60 - drop;
+      const tens = Math.floor(total / per10), rest = total % per10;
+      total += drop * 9 * tens + (rest >= base * 60 ? drop * (1 + Math.floor((rest - base * 60) / perMin)) : 0);
+    }
     const ff = ((total % base) + base) % base;
     let s = Math.floor(total / base);
     const ss = s % 60; s = Math.floor(s / 60);
     const mm = s % 60; const hh = Math.floor(s / 60);
-    return pad2(hh) + ":" + pad2(mm) + ":" + pad2(ss) + ":" + pad2(ff);
+    const sep = drop ? ";" : ":";
+    return pad2(hh) + sep + pad2(mm) + sep + pad2(ss) + sep + String(ff).padStart(base > 100 ? 3 : 2, "0");
   }
 
   // ticks-per-frame (as Premiere reports the timebase) -> fps
@@ -575,17 +589,18 @@
     out.push(cur);
     return out.map((x) => x.trim());
   }
-  // hh:mm:ss:ff -> sequence seconds, or plain seconds. A semicolon before the frames (hh:mm:ss;ff) is drop-frame
-  // at 29.97 and 59.94: two (or four) frame numbers are skipped every minute except each tenth.
+  // hh:mm:ss:ff -> sequence seconds, or plain seconds. A semicolon before the frames (hh:mm:ss;ff, or Premiere's
+  // hh;mm;ss;ff) is drop-frame timecode at 29.97, 59.94 and 119.88.
   function tcToSeconds(str, fps, offsetSec) {
     const t = String(str || "").trim();
-    let m = t.match(/^(\d{1,2}):(\d{2}):(\d{2})([:;.])(\d{2,3})$/);
+    let m = t.match(/^(\d{1,2})[:;](\d{2})[:;](\d{2})([:;.])(\d{2,3})$/);
     if (m) {
       const rate = fps || 24, base = Math.round(rate);
       let frames = ((Number(m[1]) * 60 + Number(m[2])) * 60 + Number(m[3])) * base + Number(m[5]);
-      if (m[4] === ";" && (base === 30 || base === 60) && Math.abs(rate - base) > 0.001) {
+      const drop = m[4] === ";" ? dropPerMinute(rate) : 0;
+      if (drop) {
         const minutes = Number(m[1]) * 60 + Number(m[2]);
-        frames -= (base / 15) * (minutes - Math.floor(minutes / 10));
+        frames -= drop * (minutes - Math.floor(minutes / 10));
       }
       return frames / rate - (offsetSec || 0);
     }
@@ -662,9 +677,10 @@
    * seconds. Real seconds drift late on a 23.976 sequence: about 50 frames by 35 minutes in. So each time is
    * turned into a frame count at the real rate, then written as frames / nominal rate.
    */
-  function toSRT(jobs, fps) {
+  function toSRT(jobs, fps, dropFrame) {
     const rate = fps || 24, frame = 1 / rate;
-    const nominal = Math.round(rate) || 24;
+    // a sequence that shows drop-frame timecode keeps step with the clock, so its times are written as they are
+    const nominal = (dropFrame && dropPerMinute(rate)) ? rate : (Math.round(rate) || 24);
     // a marker can sit between two frames; captions go on whole frames
     const snap = (t) => Math.round(t * rate) / rate;
     const tcTime = (t) => srtTime(Math.round(t * rate) / nominal);
@@ -691,7 +707,7 @@
     return { text, count: rows.length, trimmed, dropped, merged };
   }
 
-  const api = { mainRun, allocateSlots, safeName, overlayFolder, overlayCode, planOverlays, markerNotes, toSRT, srtTime, DEFAULT_TAG_RULES, parseRules, tagFromName, parseCode, formatCode, cleanTag, setFormat, getFormat, findAllShotCodes, usedCodeSet, allocate, parseBreakdown, tcToSeconds, TICKS_PER_SECOND, findShotCode, bumpCode, formatTC, fpsFromTimebase, buildTextValue, readTextValue, looksLikeText, planJobs, overlaysToTSV, clipAt, overlaps };
+  const api = { mainRun, allocateSlots, safeName, overlayFolder, overlayCode, planOverlays, markerNotes, toSRT, srtTime, DEFAULT_TAG_RULES, parseRules, tagFromName, parseCode, formatCode, cleanTag, setFormat, getFormat, findAllShotCodes, usedCodeSet, allocate, parseBreakdown, tcToSeconds, dropPerMinute, TICKS_PER_SECOND, findShotCode, bumpCode, formatTC, fpsFromTimebase, buildTextValue, readTextValue, looksLikeText, planJobs, overlaysToTSV, clipAt, overlaps };
   Object.defineProperty(api, "SHOT_RE", { enumerable: true, get: () => SHOT_RE });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ShotCore = api;
