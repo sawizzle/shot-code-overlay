@@ -2,12 +2,14 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <style>
-    /* One action per page: a menu in the top-left, the target box, an OPTIONS form, a sample before/after, one
+  <style id="css">
+    /* Sizes are in rem. Premiere's rem is always 16 px, whatever the root font size, so main.js rewrites this sheet
+       in px for the zoom in the footer (setZoom).
+       One action per page: a menu in the top-left, the target box, an OPTIONS form, a sample before/after, one
        pill button, results with undo. */
-    html { font-size: 12px; }
+    html { font-size: 16px; }
     html, body { height: 100%; margin: 0; background: #120A1C; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif; color: #E6DAF0; }
+    body { font-size: 1rem; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif; color: #E6DAF0; }
     #app { position: relative; height: 100vh; display: flex; flex-direction: column; }
     [role=button] { -webkit-user-select: none; user-select: none; }
 
@@ -19,7 +21,8 @@
     .burger:hover div { background: #F0D8F0; }
     .ttl { flex: 1; margin-left: 0.9rem; min-width: 0; }
     #pgTitle { font-size: 1.55rem; color: #F4ECF8; line-height: 1.2; }
-    #pgSub { font-size: 1rem; color: #B9A7CB; }
+    #pgSub { font-size: 1rem; color: #B9A7CB; white-space: normal; }
+    .ttl { overflow: hidden; }
     #pgSection { font-size: 1.45rem; color: #B9A7CB; letter-spacing: 0.06rem; flex: none; }
 
     /* menu */
@@ -58,7 +61,7 @@
     .frow .ctl { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; }
     .frow .ctl > * { margin-right: 0.4rem; }
     input[type=text], textarea { background: transparent; color: #F4ECF8; border: none; border-bottom: 1px solid #7A62A0; font-family: inherit; font-size: 1.15rem; padding: 0.25rem 0.2rem; }
-    input[type=text] { width: 100%; min-width: 3rem; }
+    input[type=text] { width: 100%; min-width: 3rem; height: 2.1rem; box-sizing: border-box; }
     input[type=text]:focus, textarea:focus { border-bottom-color: #B070D0; outline: none; }
     input.short { width: 5.5rem; flex: none; }
     /* Premiere ignores rows= on a textarea: heights are set here */
@@ -67,6 +70,7 @@
     textarea:focus { border-color: #B070D0; }
     select { background: #1C1129; color: #F4ECF8; border: 1px solid #7A62A0; border-radius: 0.35rem; padding: 0.35rem 0.5rem; font-size: 1.1rem; min-width: 10rem; font-family: inherit; }
     .chk { display: flex; align-items: center; color: #E6DAF0; font-size: 1.05rem; }
+    #numMode { min-width: 17rem; }
     .chk input { margin-right: 0.45rem; }
     .hint { color: #B9A7CB; font-size: 0.95rem; margin: 0.3rem 0; line-height: 1.35; }
     .hint code { color: #F2C062; }
@@ -175,6 +179,10 @@
     #app.narrow .pill { padding-left: 0.9rem; padding-right: 0.9rem; white-space: normal; }
     #app.narrow .prev { max-width: 100%; }
     #app.tiny #pgSub { display: none; }
+    #app.tiny .tlabel { flex-wrap: wrap; }
+    #app.tiny .hint, #app.tiny #status, #app.tiny .res li, #app.tiny .after, #app.tiny .drop { word-break: break-all; }
+    #app.tiny .nudge { margin-bottom: 0.3rem; }
+    #app.tiny .pill { padding-left: 0.5rem; padding-right: 0.5rem; }
     #app.tiny .brand .bt { display: none; }
     #app.tiny .qrow .l1 { flex-wrap: wrap; }
     #app.tiny .qrow .code { flex-basis: 100%; margin-top: 0.2rem; }
@@ -383,7 +391,7 @@
       <div class="frow"><label></label><div class="ctl"><label class="chk"><input id="fmtTag" type="checkbox">add a middle part</label></div></div>
       <div class="frow" id="rowTagLabel"><label for="fmtTagLabel">the middle part is the</label><div class="ctl"><input id="fmtTagLabel" class="short" type="text" placeholder="scene"></div></div>
       <div class="frow" id="rowDefTag"><label for="defTag" id="lblDefTag">scene when nothing else gives one</label><div class="ctl"><input id="defTag" class="short" type="text" placeholder="none"></div></div>
-      <div class="frow" id="rowNeighbour"><label></label><div class="ctl"><label class="chk"><input id="tagNeighbour" type="checkbox"><span id="lblNeighbour">use the scene of the shot before it</span></label></div></div>
+      <div class="frow" id="rowNeighbour"><label></label><div class="ctl"><label class="chk"><input id="tagNeighbour" type="checkbox">use the scene of the shot before it</label></div></div>
       <div class="hint">The project code starts every shot code. The middle part can be a scene, a sequence, a reel, a camera: name it the way your show does. It is typed per shot, read from the clip name by the <span class="link goto" data-goto="rules">rules</span>, or taken from the shot before.</div>
       <div class="bar">NEW NUMBERS</div>
       <div class="frow"><label for="numMode">a new shot gets</label><div class="ctl"><select id="numMode"><option value="slot">a number between its neighbours</option><option value="append">the next number after the highest</option></select></div></div>
@@ -391,7 +399,7 @@
       <div class="frow"><label for="numStep">increment by</label><div class="ctl"><input id="numStep" class="short" type="text"></div></div>
       <div class="frow"><label for="numStart">first number</label><div class="ctl"><input id="numStart" class="short" type="text"></div></div>
       <div class="frow"><label for="numPad">pad shot number to</label><div class="ctl"><input id="numPad" class="short" type="text"></div></div>
-      <div class="frow" id="rowScope"><label></label><div class="ctl"><label class="chk"><input id="chkScope" type="checkbox"><span id="lblScope">one count for all shots</span></label></div></div>
+      <div class="frow" id="rowScope"><label></label><div class="ctl"><label class="chk"><input id="chkScope" type="checkbox">one count for all shots</label></div></div>
       <div id="appendOpts">
       <div class="frow"><label></label><div class="ctl"><label class="chk"><input id="chkCont" type="checkbox">continue after the highest number</label></div></div>
       </div>
