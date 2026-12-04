@@ -7,7 +7,12 @@
 (function () {
   "use strict";
   const TPS = 254016000000;
-  const FPS = 24000 / 1001;
+  // ?fps=25&size=3840x2160 on the page address gives the made-up sequence another frame rate or frame size
+  const ask = (k) => { const m = String(location.search || "").match(new RegExp("[?&]" + k + "=([^&]+)")); return m ? decodeURIComponent(m[1]) : ""; };
+  const nominal = Number(ask("fps")) || 23.976;
+  const FPS = Math.abs(nominal - Math.round(nominal)) > 0.001 ? Math.round(nominal) * 1000 / 1001 : nominal;
+  const SIZE = (ask("size").match(/^(\d+)x(\d+)$/) || []).slice(1).map(Number);
+  const FRAME = { width: SIZE[0] || 1920, height: SIZE[1] || 1080 };
   const T = (sec) => ({ seconds: sec, ticks: String(Math.round(sec * TPS)) });
   const fromT = (t) => (t && typeof t.seconds === "number") ? t.seconds : Number(t);
   const fr = (n) => n / FPS;                       // frames -> seconds
@@ -116,9 +121,15 @@
         createKeyframe: (v) => ({ value: v }),
         createSetValueAction: (kf) => () => { c.pos = state.positionInPixels ? { x: kf.value.x / 1920, y: kf.value.y / 1080 } : { x: kf.value.x, y: kf.value.y }; },
       };
+      const scale = {
+        displayName: "Scale",
+        getValueAtTime: () => ({ value: c.scale === undefined ? 100 : c.scale }),
+        createKeyframe: (v) => ({ value: v }),
+        createSetValueAction: (kf) => () => { c.scale = Number(kf.value); },
+      };
       const comps = [
         { getMatchName: () => "AE.ADBE Opacity", getDisplayName: () => "Opacity", getParamCount: () => 0, getParam: () => null },
-        { getMatchName: () => "AE.ADBE Motion", getDisplayName: () => "Motion", getParamCount: () => 2, getParam: (j) => (j === 0 ? pos : { displayName: "Scale" }) },
+        { getMatchName: () => "AE.ADBE Motion", getDisplayName: () => "Motion", getParamCount: () => 2, getParam: (j) => (j === 0 ? pos : scale) },
       ];
       return { getComponentCount: () => comps.length, getComponentAtIndex: (i) => comps[i] };
     }
@@ -138,9 +149,9 @@
   };
   const seq = {
     name: "SHOW_R2_v014",
-    getTimebase: () => "10594584000",
-    getZeroPoint: () => T(3600 * 1.001),          // 01:00:00:00 at 23.976
-    getFrameSize: () => ({ width: 1920, height: 1080 }),
+    getTimebase: () => String(Math.round(TPS / FPS)),
+    getZeroPoint: () => T(3600 * Math.round(FPS) / FPS),          // 01:00:00:00
+    getFrameSize: () => ({ width: FRAME.width, height: FRAME.height }),
     getVideoTrackCount: () => tracks.length,
     getVideoTrack: (i) => ({ getTrackItems: () => sortTrack(i).slice() }),
     getInPoint: () => (state.inPoint === null ? null : T(state.inPoint)),

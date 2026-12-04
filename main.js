@@ -9,7 +9,7 @@
 // Pure logic lives in core.js (codes, numbering, captions, overlay planning), actions.js (bulk marker edits) and
 // png.js (the PNG renderer); all unit-tested.
 
-const VERSION = "0.5.1";
+const VERSION = "0.5.2";
 const ppro = require("premierepro");
 const uxp = require("uxp");
 const fsStore = uxp.storage.localFileSystem;
@@ -828,7 +828,7 @@ async function queueRows(ctx, rows) {
       start: r.start, end: r.end, startTicks: r.startTicks || null, endTicks: r.endTicks || null,
       sourceName: r.sourceName || "", tag: Core.cleanTag(r.tag || Core.tagFromName(rules, r.sourceName, r.clipName) || neighbourTag(r.start)),
       preset: r.preset || "", note: r.note || "", origin: r.origin, rename: r.rename || null, include: true, finalCode: "", state: "",
-      locAt: (typeof r.locAt === "number" && r.locAt >= r.start && r.locAt < r.end) ? r.locAt : null, clipName: r.clipName || "",
+      locAt: (typeof r.locAt === "number" && r.locAt >= r.start && r.locAt < r.end) ? r.locAt : null, locAtTicks: r.locAtTicks || null, clipName: r.clipName || "",
     });
     added++;
   }
@@ -839,11 +839,12 @@ async function queueRows(ctx, rows) {
   setStatus("Queued " + added + " shot(s)" + (skipped ? ", " + skipped + " already in the list" : "") + (noTag ? ". " + noTag + " need " + (missingWhat() === "episode" ? "the episode: type it under MAKE" : "a " + tagLabel() + ": type it in the row") : "") + (bad ? ". " + bad + " in red need a look" : "") + ".");
 }
 async function clipAtPlayhead(ctx) {
-  const pos = secs(await ctx.seq.getPlayerPosition());
+  const at = await ctx.seq.getPlayerPosition();
+  const pos = secs(at);
   if (pos === null) throw new Error("Cannot read the playhead position");
   const c = Core.clipAt(await readClips(ctx.seq, cfg.target), pos);
   if (!c) throw new Error("No clip on V" + (cfg.target + 1) + " under the playhead");
-  return { c, pos };
+  return { c, pos, posTicks: ticksOf(at) };
 }
 async function fromSelection() {
   return withBusy("Selected clips", async () => {
@@ -865,8 +866,8 @@ async function fromSelection() {
 async function fromHere() {
   return withBusy("Clip at playhead", async () => {
     const ctx = await getCtx();
-    const { c, pos } = await clipAtPlayhead(ctx);
-    await queueRows(ctx, [{ start: c.start, end: c.end, startTicks: c.startTicks, endTicks: c.endTicks, sourceName: c.source, clipName: c.name, origin: "playhead clip", locAt: pos }]);
+    const { c, pos, posTicks } = await clipAtPlayhead(ctx);
+    await queueRows(ctx, [{ start: c.start, end: c.end, startTicks: c.startTicks, endTicks: c.endTicks, sourceName: c.source, clipName: c.name, origin: "playhead clip", locAt: pos, locAtTicks: posTicks }]);
   });
 }
 async function fromRange() {
@@ -915,7 +916,8 @@ async function fromCsv(pathArg) {
     if (!r.rows.length) throw new Error("No usable rows in " + f.name + (r.errors.length ? " (" + r.errors[0] + ")" : ""));
     const clips = await readClips(ctx.seq, cfg.target);
     const rows = r.rows.map((x) => {
-      const c = Core.clipAt(clips, x.start);
+      // half a frame in, so a time typed a hair before the cut still finds the clip the row is about
+      const c = Core.clipAt(clips, x.start + Math.min(0.5 / (ctx.fps || 24), (x.end - x.start) / 2));
       return { start: x.start, end: x.end, sourceName: c ? c.source : "", clipName: c ? c.name : "", tag: x.tag, preset: x.code, note: x.note, origin: "file" };
     });
     await queueRows(ctx, rows);
@@ -1026,11 +1028,32 @@ function pngBox(code, sub) {
   return { x: 0, y: 0, w: Math.max(30 * String(code).length, 11.5 * String(sub || "").length), h: sub ? 84 : 40 };
 }
 // top-left x/y to hand the renderer for this text
-function pngPos(code, sub) {
+function pngPos(code, sub, cw, ch) {
   const { mx, my, a } = pngMargins();
   if (a === "tl") return { x: mx, y: my };
   const b = pngBox(code, sub);
-  return { x: a[1] === "r" ? PNG_W - mx - (b.x + b.w) : mx, y: a[0] === "b" ? PNG_H - my - (b.y + b.h) : my };
+  return { x: a[1] === "r" ? (cw || PNG_W) - mx - (b.x + b.w) : mx, y: a[0] === "b" ? (ch || PNG_H) - my - (b.y + b.h) : my };
+}
+// The text is drawn at one size, made for a 1920x1080 frame. For any other frame the picture is drawn on a canvas
+// of the frame's shape and the same area as 1920x1080, and the clip is then scaled up (or down) to fill the frame:
+// a UHD sequence gets a 1920x1080 picture at 200 %, a 1080x1920 one a 1080x1920 picture at 100 %.
+function pngCanvas(fsz) {
+  const w = (fsz && fsz.width) || PNG_W, h = (fsz && fsz.height) || PNG_H;
+  const k = Math.sqrt((w * h) / (PNG_W * PNG_H));
+  if (Math.abs(k - 1) < 0.005 && w === PNG_W && h === PNG_H) return { w: PNG_W, h: PNG_H, scale: 100, same: true };
+  return { w: Math.round(w / k), h: Math.round(h / k), scale: Math.round(k * 10000) / 100, same: Math.abs(k - 1) < 0.005 };
+}
+async function motionParam(ti, name) {
+  const chain = await ti.getComponentChain();
+  const n = chain.getComponentCount();
+  for (let i = 0; i < n; i++) {
+    const comp = chain.getComponentAtIndex(i);
+    const mn = String((await safe(() => comp.getMatchName())) || ""), dn = String((await safe(() => comp.getDisplayName())) || "");
+    if (!(/ADBE Motion/i.test(mn) || /^motion$/i.test(dn))) continue;
+    const pc = comp.getParamCount();
+    for (let j = 0; j < pc; j++) { const prm = comp.getParam(j); if (String(prm.displayName || "").toLowerCase() === name) return prm; }
+  }
+  return null;
 }
 const CORNER_NAME = { tl: "top left", tr: "top right", bl: "bottom left", br: "bottom right" };
 function updatePngUi() {
@@ -1166,6 +1189,7 @@ async function makeOverlays(ctx, shots) {
   const folder = Core.overlayFolder(base, ep, ctx.seq.name);
   await mkdirUnder(base, folder);
   out.folder = folder;
+  const canvas = pngCanvas(await safe(() => ctx.seq.getFrameSize()));
 
   const byCode = {}, paths = [];
   for (let i = 0; i < todo.length; i++) {
@@ -1173,8 +1197,8 @@ async function makeOverlays(ctx, shots) {
     if (byCode[j.code]) continue;
     $("status").textContent = "PNG " + (i + 1) + " of " + todo.length + ": " + j.code;
     await pause();
-    const pos = pngPos(j.code, j.sub);
-    const bytes = Png.render({ code: j.code, sub: j.sub || "", x: pos.x, y: pos.y });
+    const pos = pngPos(j.code, j.sub, canvas.w, canvas.h);
+    const bytes = Png.render({ code: j.code, sub: j.sub || "", x: pos.x, y: pos.y, width: canvas.w, height: canvas.h });
     const path = folder + "/" + j.code + ".png";
     fsx().writeFileSync(path, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     byCode[j.code] = path; paths.push(path);
@@ -1211,6 +1235,16 @@ async function makeOverlays(ctx, shots) {
     try { transact(ctx.project, () => fixes.map(({ j, c }) => c.ti.createSetEndAction(mkTick(j.endTicks, j.end))), "trim " + fixes.length + " PNG overlay(s) to the shot"); }
     catch (e) { log("Could not trim: " + errMsg(e)); }
     after = await readClips(ctx.seq, track);
+  }
+  // a frame that is not 1920x1080: scale the new overlays so the text fills the frame the way it does in HD
+  if (!canvas.same) {
+    const scaled = [];
+    for (const j of todo) { const c = find(after, j); const prm = c ? await safe(() => motionParam(c.ti, "scale")) : null; if (prm) scaled.push(prm); }
+    try {
+      if (scaled.length !== todo.length) throw new Error("no Scale on " + (todo.length - scaled.length) + " clip(s)");
+      transact(ctx.project, () => scaled.map((prm) => prm.createSetValueAction(prm.createKeyframe(canvas.scale), true)), "scale " + scaled.length + " PNG overlay(s) to " + canvas.scale + " %");
+      log("Scaled " + scaled.length + " PNG overlay(s) to " + canvas.scale + " % for the sequence's frame size");
+    } catch (e) { out.warnings.push("This sequence is not 1920×1080: set Scale to " + canvas.scale + " % on the new overlays (it could not be set here: " + errMsg(e) + ")"); }
   }
   for (const j of todo) {
     const c = find(after, j);
@@ -1456,7 +1490,7 @@ async function createMarkers() {
             // locator: no length, Name "CODE  notes", at the playhead frame when the shot was picked there
             const at = (r.locAt !== null && r.locAt !== undefined) ? r.locAt : r.start;
             const nm = Act.locatorName(r.finalCode, notes);
-            acts.push(m.createAddMarkerAction(nm, type, at === r.start ? mkTick(r.startTicks, r.start) : mkTick(null, at), ppro.TickTime.createWithSeconds(0), notes));
+            acts.push(m.createAddMarkerAction(nm, type, at === r.start ? mkTick(r.startTicks, r.start) : mkTick(r.locAtTicks || null, at), ppro.TickTime.createWithSeconds(0), notes));
             added.push({ name: nm, start: at, loc: true, color: rowColor(r, "locator") });
           }
         }

@@ -71,7 +71,8 @@ that sticks.
 
 ### 2. Add a whole pass at once
 
-Select clips on the timeline, mark an In and Out, or import a CSV / TSV breakdown, and queue them together. New shots
+Select clips on the timeline, mark an In and Out, or import a CSV / TSV breakdown, and queue them together. Timecodes in a
+breakdown file are read at the sequence's frame rate; write drop-frame timecode with a semicolon (`01:00:10;00`). New shots
 share the gap between their neighbours evenly: two shots between `…0020` and `…0030` become `…0023` and `…0027`.
 
 Already marked up the cut with plain markers? **markers with no code** turns each spanning marker into a shot, names

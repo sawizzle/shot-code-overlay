@@ -575,14 +575,19 @@
     out.push(cur);
     return out.map((x) => x.trim());
   }
-  // hh:mm:ss:ff (non-drop, ; also accepted) -> sequence seconds, or plain seconds
+  // hh:mm:ss:ff -> sequence seconds, or plain seconds. A semicolon before the frames (hh:mm:ss;ff) is drop-frame
+  // at 29.97 and 59.94: two (or four) frame numbers are skipped every minute except each tenth.
   function tcToSeconds(str, fps, offsetSec) {
     const t = String(str || "").trim();
-    let m = t.match(/^(\d{1,2}):(\d{2}):(\d{2})[:;.](\d{2,3})$/);
+    let m = t.match(/^(\d{1,2}):(\d{2}):(\d{2})([:;.])(\d{2,3})$/);
     if (m) {
-      const base = Math.round(fps || 24);
-      const frames = ((Number(m[1]) * 60 + Number(m[2])) * 60 + Number(m[3])) * base + Number(m[4]);
-      return frames / (fps || 24) - (offsetSec || 0);
+      const rate = fps || 24, base = Math.round(rate);
+      let frames = ((Number(m[1]) * 60 + Number(m[2])) * 60 + Number(m[3])) * base + Number(m[5]);
+      if (m[4] === ";" && (base === 30 || base === 60) && Math.abs(rate - base) > 0.001) {
+        const minutes = Number(m[1]) * 60 + Number(m[2]);
+        frames -= (base / 15) * (minutes - Math.floor(minutes / 10));
+      }
+      return frames / rate - (offsetSec || 0);
     }
     m = t.match(/^(\d+(?:\.\d+)?)\s*s?$/i);
     return m ? Number(m[1]) : null;
